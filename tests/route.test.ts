@@ -258,3 +258,26 @@ test('the hook accepts a zero price ceiling and rejects invalid limits', () => {
   for (const price of ['', '-1', 'Infinity', 'abc']) expect(validLimits(price, '0.25')).toBe(false)
   for (const limit of ['', '0', '-1', 'Infinity', '1e9', 'abc']) expect(validLimits('2', limit)).toBe(false)
 })
+
+
+test('expiration is enforced at UTC midnight without reparsing the inventory', () => {
+  const models = rawData().models.map(m => m.id === 'cheap/a' ? { ...m, expires: '2026-12-02' } : m)
+  const inventory = data({ models })
+  expect(inventory.byId.get('cheap/a')?.expires).toBe('2026-12-02')
+  expect(allMatches(inventory, {}, NOW - 1).map(m => m.id)).toContain('cheap/a')
+  for (const now of [NOW, NOW + 3600000, NOW + 7 * 86400000]) {
+    expect(allMatches(inventory, {}, now).map(m => m.id)).not.toContain('cheap/a')
+    expect(shortlist(inventory, 'code_read', { outputPrice: 2 }, now).map(m => m.id)).toEqual(['mid/b', 'fast/c'])
+  }
+})
+
+test('expiration accepts absent or null dates and rejects malformed dates', () => {
+  for (const expires of [undefined, null]) {
+    const inventory = data({ models: rawData().models.map(m => ({ ...m, expires })) })
+    expect(inventory.models[0]?.expires).toBeNull()
+    expect(allMatches(inventory, {}, NOW).length).toBe(4)
+  }
+  for (const expires of ['', 123, 'tomorrow', '2026-02-30', '2026-12-02T12:00:00Z']) {
+    expect(errorOf({ models: rawData().models.map(m => ({ ...m, expires })) })).toMatch(/bad expires/)
+  }
+})

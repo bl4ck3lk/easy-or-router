@@ -1,4 +1,5 @@
 import type { EngineInterface, Register } from 'claude-code'
+import { fetchInventory } from './inventory'
 
 import {
   type Filters,
@@ -56,6 +57,10 @@ type Loaded = { path: string; source: string; version: number; data: ModelData }
 /** The settings of this load, and what the module keeps between calls. A reload starts it over. */
 type State = {
   dataPathOption: string
+  maxAgeHours: number
+  loading?: Promise<Parsed<Loaded>>
+  retryAfter: number
+  refreshError?: string
   decisionModel: string
   keyOption: string
   defaultOutputPrice: number
@@ -75,20 +80,54 @@ type State = {
 
 type Engine = EngineInterface
 
-/** The model data, parsed once for each change of the file. */
-async function loadData($: Engine, state: State): Promise<Parsed<Loaded>> {
-  const path = state.dataPathOption || `${$.plugin.root}/fixtures/models.json`
-  try {
-    const source = await $.fs.read(path)
-    if (state.loaded?.path === path && state.loaded.source === source) return { ok: true, value: state.loaded }
-    const parsed = parseData(source)
-    if (!parsed.ok) return { ok: false, error: `${path}: ${parsed.error}` }
-    state.loaded = { path, source, version: (state.loaded?.version ?? 0) + 1, data: parsed.value }
-    state.picks.clear()
-    return { ok: true, value: state.loaded }
-  } catch {
-    return { ok: false, error: `${path} cannot be read` }
+/** Concurrent delegations share the refresh and the loaded data version. */
+async function loadData($: Engine, state: State, refresh = false): Promise<Parsed<Loaded>> {
+  if (state.loading) {
+    const result = await state.loading
+    // A read while off must not suppress a concurrent request to enable refresh.
+    return refresh ? loadData($, state, true) : result
   }
+  const loading = readData($, state, refresh)
+  state.loading = loading
+  try { return await loading } finally { state.loading = undefined }
+}
+
+async function readData($: Engine, state: State, refresh: boolean): Promise<Parsed<Loaded>> {
+  const home = await $.env.get('HOME')
+  const path = state.dataPathOption || (home ? `${home}/.claude/model-router/models.json` : '')
+  if (!path) return { ok: false, error: 'HOME is required for the managed model cache' }
+  let source = ''
+  try { source = await $.fs.read(path) } catch { /* A missing cache is built on first use. */ }
+  let parsed = state.loaded?.path === path && state.loaded.source === source
+    ? { ok: true as const, value: state.loaded.data } : parseData(source)
+  const now = await $.clock.now()
+  const age = parsed.ok ? now - Date.parse(parsed.value.generatedAt) : Infinity
+  if (!state.dataPathOption && refresh && (!parsed.ok || age < 0 || age >= state.maxAgeHours * 3_600_000) && now >= state.retryAfter) {
+    const temporary = `${path}.${crypto.randomUUID()}.tmp`
+    try {
+      const fresh = await fetchInventory($)
+      const checked = parseData(fresh)
+      if (!checked.ok) throw new Error(checked.error)
+      const made = await $.process.run(['mkdir', '-p', `${home}/.claude/model-router`])
+      if (made.exitCode !== 0) throw new Error('cache directory could not be created')
+      await $.fs.write(temporary, fresh)
+      await $.fs.rename(temporary, path)
+      source = fresh
+      parsed = checked
+      state.refreshError = undefined
+      state.retryAfter = 0
+    } catch {
+      state.retryAfter = now + 5 * 60_000
+      state.refreshError = 'model inventory refresh failed; retry after five minutes on next use'
+      $.ui.toast(`router: ${state.refreshError}${parsed.ok ? '; using the last valid cache' : ''}`)
+      try { await $.process.run(['rm', '-f', temporary]) } catch { /* Only our temporary file. */ }
+    }
+  }
+  if (!parsed.ok) return { ok: false, error: `${path}: ${state.refreshError || parsed.error}` }
+  if (state.loaded?.path === path && state.loaded.source === source) return { ok: true, value: state.loaded }
+  state.loaded = { path, source, version: (state.loaded?.version ?? 0) + 1, data: parsed.value }
+  state.picks.clear()
+  return { ok: true, value: state.loaded }
 }
 
 async function loadFilters($: Engine, state: State): Promise<Filters> {
@@ -96,7 +135,7 @@ async function loadFilters($: Engine, state: State): Promise<Filters> {
 }
 
 async function enable($: Engine, state: State): Promise<string | undefined> {
-  const got = await loadData($, state)
+  const got = await loadData($, state, true)
   if (!got.ok) return got.error
   const types = JSON.stringify(got.value.data.taskTypes)
   if (state.registration && state.registeredTypes === types) return
@@ -351,10 +390,13 @@ function setEnabled($: Engine, state: State, enabled: boolean, restore = false) 
 export const register: Register = (on, options) => {
   const price = String(options.defaultMaxOutputPrice ?? '2').trim()
   const limit = String(options.workerMaxCost ?? '0.25').trim()
-  const validConfig = validLimits(price, limit)
-  const configError = 'set a finite nonnegative output price and a worker limit greater than $0 and at most $2'
+  const maxAgeHours = Number(String(options.modelDataMaxAgeHours ?? '24').trim())
+  const validConfig = validLimits(price, limit) && Number.isFinite(maxAgeHours) && maxAgeHours > 0
+  const configError = 'set a finite nonnegative output price and a worker limit greater than $0 and at most $2, and a finite model data age greater than zero hours'
   const state: State = {
     dataPathOption: String(options.modelDataPath ?? '').trim(),
+    maxAgeHours,
+    retryAfter: 0,
     decisionModel: String(options.decisionModel ?? '').trim(),
     keyOption: String(options.openrouterKey ?? '').trim(),
     defaultOutputPrice: Number(price),
@@ -399,7 +441,7 @@ export const register: Register = (on, options) => {
       const edited = editFilters(filters, rest.join(' '), defaultOutputPrice)
       if (!edited.ok) return { text: edited.error }
       await $.store.set('filters', edited.value)
-      const got = await loadData($, state)
+      const got = await loadData($, state, (await $.store.get('on')) === true)
       const count = got.ok ? allMatches(got.value.data, edited.value, await $.clock.now()).length : 0
       const total = got.ok ? got.value.data.models.length : 0
       $.ui.toast(`router: ${count} of ${total} models match`)
@@ -407,7 +449,7 @@ export const register: Register = (on, options) => {
     }
 
     const isOn = (await $.store.get('on')) === true
-    const got = await loadData($, state)
+    const got = await loadData($, state, isOn)
     if (!got.ok) return { text: `Router ${isOn ? 'on' : 'off'}. Model data: ${got.error}.` }
     const { data, path } = got.value
     const now = await $.clock.now()
@@ -426,7 +468,8 @@ export const register: Register = (on, options) => {
     return {
       text: [
         `Router ${isOn ? 'on' : 'off'}.`,
-        `Model data: ${path}${dataPathOption ? '' : ' (fixture)'}, ${data.models.length} models, ${ageDays} days old.`,
+        `Model data: ${path}${dataPathOption ? '' : ' (managed cache)'}, ${data.models.length} models, ${ageDays} days old.`,
+        ...(!dataPathOption ? [`Inventory refresh: after ${state.maxAgeHours} hours on next use.${state.refreshError ? ` ${state.refreshError}.` : ''}`] : []),
         `Decision model: ${decisionModel || 'none (first of the shortlist is used)'}.`,
         `Filters: ${describeFilters(filters)}. ${matching.length} models match.`,
         `This session: ${session.delegations} delegations, decision calls cost $${session.decisionCost.toFixed(4)}. Reported worker cost: $${session.workerCost.toFixed(4)} (${session.unreported} without a cost report). Worker limit: $${workerMaxCost} each.`,
@@ -446,7 +489,7 @@ export const register: Register = (on, options) => {
       if ((await $.store.get('on')) !== true) return { deny: `model-router: the router is off. ${SELF}` }
       if (brief === '') return { deny: `model-router: the brief is empty. ${SELF}` }
 
-      const got = await loadData($, state)
+      const got = await loadData($, state, (await $.store.get('on')) === true)
       if (!got.ok) return { deny: `model-router: ${got.error}. ${SELF}` }
       const { data, version } = got.value
       if (!data.taskTypes.includes(taskType)) return { deny: `model-router: taskType must be one of ${data.taskTypes.join(', ')}.` }

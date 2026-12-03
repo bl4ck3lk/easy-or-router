@@ -1,7 +1,7 @@
 {
   "name": "model-router",
   "version": "0.1.0",
-  "description": "Picks an OpenRouter model for a subtask from a pre-computed model data file, then runs the subtask on that model through a headless omp worker. Read mode returns an answer; write mode returns a patch made in a private copy of the repository. The host worker has network access to any host. The listed network host describes the decision API only.",
+  "description": "Picks an OpenRouter model for a subtask from a cached OpenRouter model inventory, then runs the subtask on that model through a headless omp worker. Read mode returns an answer; write mode returns a patch made in a private copy of the repository. The host worker has network access to any host. The listed network host describes the decision and inventory APIs.",
   "author": {
     "name": "bl4ck3lk"
   },
@@ -14,7 +14,7 @@
     "modelDataPath": {
       "type": "string",
       "title": "Model data file",
-      "description": "Absolute path of the model data JSON file (schema_version 1). Empty: the small fixture that ships with the mod.",
+      "description": "Absolute path of a manually managed model data JSON file (schema_version 1). Empty: automatically refresh ~/.claude/model-router/models.json from OpenRouter.",
       "default": ""
     },
     "decisionModel": {
@@ -57,6 +57,12 @@
         "2"
       ],
       "default": "0.25"
+    },
+    "modelDataMaxAgeHours": {
+      "type": "string",
+      "title": "Model inventory maximum age (hours)",
+      "description": "Refresh the managed cache on next use at this age. Must be a finite number greater than zero. Custom model data files are not refreshed.",
+      "default": "24"
     }
   },
   "network": {

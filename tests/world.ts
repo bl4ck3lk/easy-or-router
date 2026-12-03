@@ -76,7 +76,11 @@ export type World = {
   mtimeMs: number
   /** The store at the start: `on` and `filters`. */
   store?: Readonly<Record<string, unknown>>
-  /** What the decision call answers: the picked ID, an HTTP status, or `fail` for a call that does not complete. */
+  /** Public catalog responses, optionally split across pages. */
+  catalogPages?: { data: unknown[]; total_count: number }[]
+  catalog?: { data: unknown[]; total_count?: number } | 'fail'
+  failCacheRename?: boolean
+  /** What the decision call answers, or a simulated failure. */
   decision?: { pick: string } | { status: number; text?: string } | 'fail'
   /** True when the decision model is a Decisions-class model, which the chat endpoint refuses. */
   isChoiceModel?: boolean
@@ -159,10 +163,19 @@ export function setup(on: On, world: Partial<World> = {}) {
     files.set(e.path, e.text)
     return { value: undefined }
   })
-  on('fs.rename', () => ({ value: undefined }))
+  on('fs.rename', ($, e) => {
+    if (state.failCacheRename) return { deny: 'disk failure' }
+    files.set(e.to, files.get(e.from) ?? '')
+    files.delete(e.from)
+    return { value: undefined }
+  })
   on('http.fetch', ($, e) => {
     const body = JSON.parse(typeof e.init?.body === 'string' ? e.init.body : '{}') as Record<string, unknown>
     fetched.push({ url: e.url, body, authorization: e.init?.headers?.authorization })
+    if (e.url.includes('/api/v1/models?')) {
+      if (state.catalog === 'fail') return { deny: 'catalog timeout' }
+      return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(state.catalogPages?.shift() ?? state.catalog ?? { data: [] }) } }
+    }
     if (state.turnOffDuringDecision) store.set('on', false)
     const decision = state.decision ?? { pick: 'mid/b' }
     if (decision === 'fail') return { deny: 'the request timed out' }

@@ -496,7 +496,7 @@ export function sandboxProfile(home: string, readable: string, state: string, wr
     `(allow file-write* ${writable ? `(subpath ${quoted(writable)}) ` : ''}(subpath ${quoted(state)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))`,
     '(deny file-read*)',
     '(allow file-read-metadata)',
-    '(allow file-read* (literal "/") (subpath "/System/Library") (subpath "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld") (subpath "/usr/lib") (subpath "/usr/share") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (literal "/private/etc/resolv.conf") (literal "/private/etc/hosts") (literal "/private/etc/ssl/cert.pem"))',
+    '(allow file-read* (literal "/") (subpath "/System/Library") (subpath "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld") (subpath "/usr/lib") (subpath "/usr/share") (subpath "/private/var/db/timezone") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (literal "/private/etc/resolv.conf") (literal "/private/etc/hosts") (literal "/private/etc/ssl/cert.pem"))',
     ...(executable ? [`(allow file-read* (literal ${quoted(executable)}))`] : []),
     `(allow file-read* (subpath ${quoted(readable)}) (subpath ${quoted(state)}) (subpath ${quoted(`${home}/.omp/natives`)}))`,
   ].join('\n')

@@ -1,0 +1,5 @@
+{
+  "name": "easy-or-router",
+  "owner": { "name": "bl4ck3lk" },
+  "plugins": [{ "name": "model-router", "source": "./" }]
+}

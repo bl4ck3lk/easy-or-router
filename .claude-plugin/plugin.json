@@ -1,0 +1,66 @@
+{
+  "name": "model-router",
+  "version": "0.1.0",
+  "description": "Picks an OpenRouter model for a subtask from a pre-computed model data file, then runs the subtask on that model through a headless omp worker. Read mode returns an answer; write mode returns a patch made in a private copy of the repository. Turn it on and off with /router.",
+  "author": {
+    "name": "bl4ck3lk"
+  },
+  "keywords": [
+    "mods",
+    "models",
+    "openrouter"
+  ],
+  "userConfig": {
+    "modelDataPath": {
+      "type": "string",
+      "title": "Model data file",
+      "description": "Absolute path of the model data JSON file (schema_version 1). Empty: the small fixture that ships with the mod.",
+      "default": ""
+    },
+    "decisionModel": {
+      "type": "string",
+      "title": "Decision model",
+      "description": "OpenRouter model ID that picks the worker model. Empty: no decision call; the first match of the pre-computed shortlist is used.",
+      "default": ""
+    },
+    "openrouterKey": {
+      "type": "string",
+      "title": "OpenRouter API key",
+      "description": "Key for the decision call and the worker. Empty: the OPENROUTER_API_KEY environment variable is used. The worker does not use omp's stored credentials.",
+      "sensitive": true,
+      "default": ""
+    },
+    "defaultMaxOutputPrice": {
+      "type": "string",
+      "title": "Default output price ceiling (USD per million tokens)",
+      "description": "Starting value of the output-price filter. Models above it are never offered.",
+      "options": [
+        "0.5",
+        "1",
+        "2",
+        "5",
+        "10",
+        "30"
+      ],
+      "default": "2"
+    },
+    "workerMaxCost": {
+      "type": "string",
+      "title": "Worker cost limit (USD per delegation)",
+      "description": "omp stops sending model requests for one delegation when its spend reaches this value.",
+      "options": [
+        "0.10",
+        "0.25",
+        "0.50",
+        "1",
+        "2"
+      ],
+      "default": "0.25"
+    }
+  },
+  "network": {
+    "hosts": [
+      "openrouter.ai"
+    ]
+  }
+}

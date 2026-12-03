@@ -1,0 +1,6 @@
+{
+  "description": "Model router: the /router command and the delegate tool.",
+  "modules": [
+    "./register.ts"
+  ]
+}

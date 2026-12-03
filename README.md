@@ -1,0 +1,217 @@
+# model-router
+
+A Claude Code mod. It picks an OpenRouter model for a subtask from a pre-computed
+model data file, then runs the subtask on that model through a headless `omp`
+worker. The main agent gets back an answer (read mode) or a patch (write mode).
+
+A Claude Code subagent can run Claude models only. The worker is therefore a
+separate `omp` process, not a subagent.
+
+## Install
+
+Requirements: macOS (the worker runs under `sandbox-exec`), the `omp` CLI on
+your `PATH`, and an OpenRouter API key in `OPENROUTER_API_KEY` or in the mod's
+settings.
+
+At the prompt of a Claude Code terminal session:
+
+```
+/plugin install model-router --marketplace bl4ck3lk/easy-or-router
+```
+
+Answer `y` to add the marketplace, then pick a scope. From a shell:
+
+```
+claude plugin install model-router --marketplace bl4ck3lk/easy-or-router
+```
+
+In the desktop app: click + next to the prompt box, then Plugins, Add
+marketplace with `bl4ck3lk/easy-or-router`, then Add plugin.
+
+## Use
+
+| Command | Effect |
+| --- | --- |
+| `/router on` | Adds the `delegate` tool. Holds across sessions. |
+| `/router off` | Removes the tool. The mod then makes no call. |
+| `/router` or `/router status` | State, data file age, filters, session totals. |
+| `/router filters` | Active filters, match count, first matches. |
+| `/router filter <name> <value>` | Sets one filter. |
+| `/router filter clear [name]` | Clears one filter, or all. |
+
+While the router is on, the main agent decides when to delegate. It calls
+`delegate` with a `brief`, a `taskType`, a `mode` (`read` or `write`), and
+optionally an exact `model`. A toast
+shows the picked model, its prices and the reason.
+
+## What one delegation does
+
+1. Reads the model data file. The file is parsed once for each change of the file.
+2. Takes the shortlist for the task type, applies the filters, keeps the first 10.
+3. Asks the decision model for one of them. A pick for the same task type, brief
+   size, filters and file is reused in the session.
+4. Checks that the answer is one of the offered models. Any other answer, an HTTP
+   error or a timeout fails the call, and the main agent does the task itself.
+5. Runs `omp --print` on the picked model with a time limit and a cost limit.
+6. Returns the worker's result and writes one log line.
+
+With no decision model set, or no OpenRouter key, step 3 takes the first model of
+the shortlist. With no key, step 5 then refuses to run the worker.
+
+The decision model can be a chat model or one of OpenRouter's Decisions-class
+models (for example `liquid/d1.3-ultra`). A Decisions-class model answers on
+`/api/alpha/decisions` with one of the offered models and a probability, and
+writes no text. The mod learns the class from the API's first refusal in a
+session and then uses that endpoint. The endpoint is marked alpha by
+OpenRouter, so its request shape can change.
+
+## Read mode and write mode
+
+| | Read (default) | Write |
+| --- | --- | --- |
+| Worker tools | `read`, `grep`, `glob` | `read`, `grep`, `glob`, `edit`, `write` |
+| Runs in | the session folder | a private export of `HEAD` |
+| May write | nothing in any project | the private export only (plus the run's own `omp` state folder, see below) |
+| Returns | the answer | the worker's summary, the changed files, and a patch file |
+| Time limit | 4 minutes | 9 minutes |
+
+Write mode never changes the session folder:
+
+1. The mod exports `HEAD` twice with `git archive` into
+   `~/.claude/model-router/work/<id>/`: `a` stays pristine, the worker gets `b`.
+   Neither has a `.git` folder.
+2. The worker edits files in `b`. It has no tool that runs a command or a test.
+3. The mod computes the patch with `git diff --no-index a b`, run outside the
+   export with no system, user or repository configuration, and saves it as
+   `~/.claude/model-router/patches/<id>.patch`.
+4. The mod removes both exports, also when the worker fails.
+5. The main agent reads the patch and applies it with `git apply`. That step
+   passes Claude Code's permission prompts and any mod that guards shell commands.
+
+The patch is withheld, and the call fails, when `git status` of the session
+folder changed during the run, or when the patch writes under a `.git` folder.
+
+Limits of write mode:
+
+- It needs a git repository with at least one commit.
+- The worker starts from `HEAD`. It does not see uncommitted, untracked or
+  ignored files, and the result says so when there are uncommitted changes.
+- Submodule content and Git LFS content are not in the export.
+- Patch files are kept. Delete `~/.claude/model-router/patches/` when you want.
+
+## The sandbox
+
+Every worker, in both modes, runs under the macOS sandbox (`sandbox-exec`). The
+prompt does not set these limits; the sandbox does:
+
+- **Writes:** the private export in write mode, and nowhere in read mode. A
+  fresh `omp` state folder made for the run, which also holds its temporary
+  files, and three device files (`/dev/null`, `/dev/tty`, `/dev/dtracehelper`)
+  stay writable.
+- **Reads of the home folder:** the repository (read mode) or the export (write
+  mode), the fresh state folder, and `omp`'s native library in `~/.omp/natives`.
+  Everything else under the home folder is unreadable, so a worker cannot send
+  your keys or other projects to a model provider.
+- **Your own `~/.omp`:** the worker can neither read nor write it. It cannot
+  read stored credentials, and it cannot leave configuration or an extension
+  for a later `omp` run. The mod sets `PI_CODING_AGENT_DIR` to the fresh folder
+  and removes that folder after the run.
+- **Not limited:** the network, and reads outside the home folder.
+- **Keychain:** the worker's `omp` runs with `OMP_AUTH_ENCRYPT=0`, so it does
+  not ask the macOS keychain for a key. The state folder holds no credential.
+
+The mod resolves the home folder to its physical path before it writes the
+profile, because the sandbox compares physical paths.
+
+The mod refuses to run a worker when `sandbox-exec` is missing, and when the
+session folder is the home folder or one of its parents. It therefore works on
+macOS only.
+
+## Filters
+
+A filter narrows the models in code, before the decision model sees them.
+
+| Name | Keeps models with | Example |
+| --- | --- | --- |
+| `output-price` | output price at or under the value (USD per million tokens) | `2` |
+| `input-price` | input price at or under the value | `0.5` |
+| `context` | context size at or over the value | `200k`, `1m` |
+| `age` | a release date inside the period | `30d`, `3mo` |
+| `modality` | every listed input type | `text,image` |
+| `authors` | an author in the list | `openai,google` |
+| `throughput` | tokens per second at or over the value | `100` |
+
+- There is always an output-price ceiling. Clearing it puts the default back.
+- A model whose field is `null` fails that filter.
+- A model the caller names must pass the filters too.
+- There is no `zdr` or `providers` filter. `omp` cannot bind the worker's
+  request to a provider or a data policy, so such a filter would promise what
+  the mod cannot enforce. Set the data policy in your OpenRouter account privacy
+  settings; it applies to every request, the worker's included.
+
+## Settings
+
+Set them in `/config`, under the mod's name.
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| Model data file | Absolute path of the data file | the fixture in `fixtures/` |
+| Decision model | OpenRouter model ID that makes the pick | none |
+| OpenRouter API key | Key for the decision call | `OPENROUTER_API_KEY` |
+| Default output price ceiling | Starting value of `output-price` | `2` |
+| Worker cost limit | USD limit for one delegation | `0.25` |
+
+The worker gets the same key in its environment, never on its command line.
+It does not use the credentials that `omp` stores. With no key, no worker runs.
+
+## What leaves the machine
+
+- **Decision call**, to `openrouter.ai`: the task type, the first 4000 characters
+  of the brief, and the shortlist lines. The request sets
+  `provider.data_collection: "deny"`.
+- **Worker**, through `omp` to OpenRouter and the provider behind the picked
+  model: the brief, and the content of every file the worker reads. The sandbox
+  limits those files to the repository or the export. Your
+  OpenRouter account privacy settings decide the data policy of this traffic;
+  the mod cannot set it.
+- Nothing is sent while the router is off, or when no delegation happens.
+
+The worker runs outside Claude Code's permission prompts. It has only the tools
+of its mode, with no MCP server, extension, custom tool or shell, and it runs
+inside the sandbox described above.
+
+## Decision log
+
+`~/.claude/model-router/decisions.jsonl`, one JSON line for each delegation:
+time, task type, mode, brief length, model, prices, cache state, decision time and
+cost, worker time, worker cost, and whether the worker succeeded. The brief's text is not
+logged.
+
+## Model data file
+
+`schema/model-data.schema.json` defines the format. `fixtures/models.json` is a
+15-model example cut from the public OpenRouter API by
+`scripts/build_fixture.py`. Model IDs after its two arguments are added to the
+sample whatever their rank, for example
+`python3 scripts/build_fixture.py models.json fixtures/models.json meta/muse-ember`.
+
+The build step does the slow work; the mod only selects:
+
+- Prices are numbers in USD per million tokens. Dates are ISO days.
+- The file holds only models that support tools and text output. It leaves out
+  alias entries and router meta-models. A negative price refuses the whole file.
+- `line` is the text the decision model reads for a model, already rendered.
+- `shortlists` gives, for each task type, the model IDs from best to worst.
+- A file with another `schema_version` keeps the router off.
+
+In the fixture, `fit` is a benchmark index divided by 100, `strengths` is the
+first 12 words of the API description, and `zdr`, `tps` and `latency_ms` are
+`null`, because the public API did not return them. A full build script does not
+exist yet.
+
+## Checks
+
+```
+claude plugin validate .
+claude plugin test .
+```

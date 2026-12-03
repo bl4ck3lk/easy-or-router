@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "model-router model data, schema_version 1",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "task_types", "shortlists", "models"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "sources": {
+      "type": "object",
+      "description": "When each source was fetched, by source name.",
+      "additionalProperties": { "type": "string", "format": "date-time" }
+    },
+    "task_types": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "shortlists": {
+      "type": "object",
+      "description": "For each task type, model IDs from best to worst. Every ID must be in models.",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "models": {
+      "type": "array",
+      "description": "Tool-capable, text-output models only, sorted by overall rank. No alias entries, no router meta-models.",
+      "items": { "$ref": "#/$defs/model" }
+    }
+  },
+  "$defs": {
+    "score": { "type": ["number", "null"] },
+    "model": {
+      "type": "object",
+      "required": ["id", "author", "released", "ctx", "in", "price", "zdr", "providers", "tps", "line"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "OpenRouter model ID, such as upstage/solar-mini-4-5." },
+        "author": { "type": "string" },
+        "released": { "type": "string", "format": "date" },
+        "expires": { "type": ["string", "null"], "format": "date" },
+        "ctx": { "type": "integer", "minimum": 0, "description": "Context size in tokens." },
+        "max_out": { "type": ["integer", "null"], "minimum": 0 },
+        "in": { "type": "array", "items": { "type": "string" }, "description": "Input types: text, image, file, audio, video." },
+        "price": {
+          "type": "object",
+          "description": "USD per million tokens, as numbers.",
+          "required": ["in", "out"],
+          "properties": {
+            "in": { "type": "number", "minimum": 0 },
+            "out": { "type": "number", "minimum": 0 },
+            "cache_read": { "type": "number", "minimum": 0 }
+          }
+        },
+        "structured": { "type": "boolean" },
+        "zdr": { "type": ["boolean", "null"], "description": "Zero data retention is available. null: not known." },
+        "providers": { "type": "array", "items": { "type": "string" } },
+        "tps": { "type": ["number", "null"], "minimum": 0, "description": "Output tokens per second. null: not known." },
+        "latency_ms": { "type": ["number", "null"], "minimum": 0 },
+        "uptime": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "scores": { "type": "object", "additionalProperties": { "$ref": "#/$defs/score" } },
+        "fit": { "type": "object", "description": "Fit from 0 to 1 for each task type the model is ranked for.", "additionalProperties": { "type": "number" } },
+        "strengths": { "type": "string", "description": "12 words or fewer." },
+        "line": { "type": "string", "minLength": 1, "pattern": "^[^\\n]+$", "description": "The one-line text the decision model reads, rendered at build time." }
+      }
+    }
+  }
+}

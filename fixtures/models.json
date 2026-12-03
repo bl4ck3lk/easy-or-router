@@ -1,0 +1,889 @@
+{
+ "schema_version": 1,
+ "generated_at": "2026-12-03T03:07:45Z",
+ "sources": {
+  "openrouter_models": "2026-12-03T03:07:45Z",
+  "openrouter_endpoints": "2026-12-03T03:07:45Z"
+ },
+ "task_types": [
+  "code_read",
+  "code_review",
+  "code_edit",
+  "summarise",
+  "extract",
+  "long_context",
+  "reason"
+ ],
+ "shortlists": {
+  "code_read": [
+   "anthropic/claude-fable-5.2",
+   "google/gemini-4-neon",
+   "openai/gpt-6.2-astra",
+   "google/gemini-4-carbon",
+   "anthropic/claude-opus-5.5",
+   "openai/gpt-6-astra",
+   "openai/gpt-6.2-sol",
+   "meta/muse-ember",
+   "deepseek/deepseek-v4.1-flash-1017",
+   "inclusionai/ling-3.1-flash",
+   "thinkingmachines/inkling-2-mini",
+   "liquid/lfm-3-1.7b",
+   "nvidia/nemotron-3.5-lightning",
+   "openai/gpt-oss-120b",
+   "google/gemma-4-26b-a4b-it"
+  ],
+  "code_review": [
+   "anthropic/claude-fable-5.2",
+   "google/gemini-4-neon",
+   "openai/gpt-6.2-astra",
+   "google/gemini-4-carbon",
+   "anthropic/claude-opus-5.5",
+   "openai/gpt-6-astra",
+   "openai/gpt-6.2-sol",
+   "meta/muse-ember",
+   "deepseek/deepseek-v4.1-flash-1017",
+   "inclusionai/ling-3.1-flash",
+   "thinkingmachines/inkling-2-mini",
+   "liquid/lfm-3-1.7b",
+   "nvidia/nemotron-3.5-lightning",
+   "openai/gpt-oss-120b",
+   "google/gemma-4-26b-a4b-it"
+  ],
+  "code_edit": [
+   "anthropic/claude-fable-5.2",
+   "google/gemini-4-neon",
+   "openai/gpt-6.2-astra",
+   "google/gemini-4-carbon",
+   "anthropic/claude-opus-5.5",
+   "openai/gpt-6-astra",
+   "openai/gpt-6.2-sol",
+   "meta/muse-ember",
+   "deepseek/deepseek-v4.1-flash-1017",
+   "inclusionai/ling-3.1-flash",
+   "thinkingmachines/inkling-2-mini",
+   "liquid/lfm-3-1.7b",
+   "nvidia/nemotron-3.5-lightning",
+   "openai/gpt-oss-120b",
+   "google/gemma-4-26b-a4b-it"
+  ],
+  "summarise": [
+   "anthropic/claude-fable-5.2",
+   "google/gemini-4-neon",
+   "openai/gpt-6.2-astra",
+   "google/gemini-4-carbon",
+   "anthropic/claude-opus-5.5",
+   "openai/gpt-6.2-sol",
+   "openai/gpt-6-astra",
+   "meta/muse-ember",
+   "deepseek/deepseek-v4.1-flash-1017",
+   "inclusionai/ling-3.1-flash",
+   "thinkingmachines/inkling-2-mini",
+   "nvidia/nemotron-3.5-lightning",
+   "liquid/lfm-3-1.7b",
+   "openai/gpt-oss-120b",
+   "google/gemma-4-26b-a4b-it"
+  ],
+  "extract": [
+   "anthropic/claude-fable-5.2",
+   "google/gemini-4-neon",
+   "openai/gpt-6.2-astra",
+   "google/gemini-4-carbon",
+   "anthropic/claude-opus-5.5",
+   "openai/gpt-6.2-sol",
+   "openai/gpt-6-astra",
+   "meta/muse-ember",
+   "deepseek/deepseek-v4.1-flash-1017",
+   "inclusionai/ling-3.1-flash",
+   "thinkingmachines/inkling-2-mini",
+   "nvidia/nemotron-3.5-lightning",
+   "liquid/lfm-3-1.7b",
+   "openai/gpt-oss-120b",
+   "google/gemma-4-26b-a4b-it"
+  ],
+  "long_context": [
+   "anthropic/claude-fable-5.2",
+   "google/gemini-4-neon",
+   "openai/gpt-6.2-astra",
+   "google/gemini-4-carbon",
+   "anthropic/claude-opus-5.5",
+   "openai/gpt-6.2-sol",
+   "openai/gpt-6-astra",
+   "meta/muse-ember",
+   "deepseek/deepseek-v4.1-flash-1017",
+   "inclusionai/ling-3.1-flash",
+   "thinkingmachines/inkling-2-mini",
+   "nvidia/nemotron-3.5-lightning",
+   "liquid/lfm-3-1.7b",
+   "google/gemma-4-26b-a4b-it"
+  ],
+  "reason": [
+   "anthropic/claude-fable-5.2",
+   "google/gemini-4-neon",
+   "openai/gpt-6.2-astra",
+   "google/gemini-4-carbon",
+   "anthropic/claude-opus-5.5",
+   "openai/gpt-6.2-sol",
+   "openai/gpt-6-astra",
+   "meta/muse-ember",
+   "deepseek/deepseek-v4.1-flash-1017",
+   "inclusionai/ling-3.1-flash",
+   "thinkingmachines/inkling-2-mini",
+   "nvidia/nemotron-3.5-lightning",
+   "liquid/lfm-3-1.7b",
+   "openai/gpt-oss-120b",
+   "google/gemma-4-26b-a4b-it"
+  ]
+ },
+ "models": [
+  {
+   "id": "anthropic/claude-fable-5.2",
+   "author": "anthropic",
+   "released": "2026-11-09",
+   "expires": null,
+   "ctx": 1000000,
+   "max_out": 128000,
+   "in": [
+    "text",
+    "image",
+    "file"
+   ],
+   "price": {
+    "in": 8.0,
+    "out": 40.0,
+    "cache_read": 0.2
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Anthropic",
+    "Azure",
+    "Google"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 65,
+    "coding": null,
+    "agentic": null,
+    "engineering": 73,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.73,
+    "code_review": 0.73,
+    "code_edit": 0.73,
+    "summarise": 0.65,
+    "extract": 0.65,
+    "long_context": 0.65,
+    "reason": 0.65
+   },
+   "strengths": "Claude Fable 5.2 is Anthropic's most capable model for the most demanding",
+   "line": "anthropic/claude-fable-5.2 | $8/$40 | 1m | int 65 eng 73 | Claude Fable 5.2 is Anthropic's most capable model for the most demanding"
+  },
+  {
+   "id": "google/gemini-4-neon",
+   "author": "google",
+   "released": "2026-11-18",
+   "expires": null,
+   "ctx": 1048576,
+   "max_out": 943718,
+   "in": [
+    "audio",
+    "file",
+    "image",
+    "text",
+    "video"
+   ],
+   "price": {
+    "in": 3.0,
+    "out": 15.0,
+    "cache_read": 0.15
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Google",
+    "Google AI Studio"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 62,
+    "coding": null,
+    "agentic": null,
+    "engineering": 67,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.67,
+    "code_review": 0.67,
+    "code_edit": 0.67,
+    "summarise": 0.62,
+    "extract": 0.62,
+    "long_context": 0.62,
+    "reason": 0.62
+   },
+   "strengths": "Gemini 4 Neon is a fast, mid-priced model in the Gemini 4",
+   "line": "google/gemini-4-neon | $3/$15 | 1.04858m | int 62 eng 67 | Gemini 4 Neon is a fast, mid-priced model in the Gemini 4"
+  },
+  {
+   "id": "openai/gpt-6.2-astra",
+   "author": "openai",
+   "released": "2026-11-17",
+   "expires": null,
+   "ctx": 1050000,
+   "max_out": 128000,
+   "in": [
+    "file",
+    "image",
+    "text"
+   ],
+   "price": {
+    "in": 8.0,
+    "out": 40.0,
+    "cache_read": 0.4
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Amazon Bedrock",
+    "Azure",
+    "Google",
+    "OpenAI"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 62,
+    "coding": null,
+    "agentic": null,
+    "engineering": 67,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.67,
+    "code_review": 0.67,
+    "code_edit": 0.67,
+    "summarise": 0.62,
+    "extract": 0.62,
+    "long_context": 0.62,
+    "reason": 0.62
+   },
+   "strengths": "GPT-6.2 Astra is the flagship model in the GPT-6.2 series from OpenAI",
+   "line": "openai/gpt-6.2-astra | $8/$40 | 1.05m | int 62 eng 67 | GPT-6.2 Astra is the flagship model in the GPT-6.2 series from OpenAI"
+  },
+  {
+   "id": "google/gemini-4-carbon",
+   "author": "google",
+   "released": "2026-11-10",
+   "expires": null,
+   "ctx": 1048576,
+   "max_out": 943718,
+   "in": [
+    "audio",
+    "file",
+    "image",
+    "text",
+    "video"
+   ],
+   "price": {
+    "in": 4.0,
+    "out": 20.0,
+    "cache_read": 0.2
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Google",
+    "Google AI Studio"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 60,
+    "coding": null,
+    "agentic": null,
+    "engineering": 65,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.65,
+    "code_review": 0.65,
+    "code_edit": 0.65,
+    "summarise": 0.6,
+    "extract": 0.6,
+    "long_context": 0.6,
+    "reason": 0.6
+   },
+   "strengths": "Gemini 4 Carbon is a frontier Gemini 4 model from Google for",
+   "line": "google/gemini-4-carbon | $4/$20 | 1.04858m | int 60 eng 65 | Gemini 4 Carbon is a frontier Gemini 4 model from Google for"
+  },
+  {
+   "id": "anthropic/claude-opus-5.5",
+   "author": "anthropic",
+   "released": "2026-09-22",
+   "expires": null,
+   "ctx": 1000000,
+   "max_out": 128000,
+   "in": [
+    "text",
+    "image",
+    "file"
+   ],
+   "price": {
+    "in": 4.0,
+    "out": 20.0,
+    "cache_read": 0.2
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Amazon Bedrock",
+    "Anthropic",
+    "Azure",
+    "Claude Platform on AWS",
+    "Google"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 59,
+    "coding": null,
+    "agentic": null,
+    "engineering": 65,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.65,
+    "code_review": 0.65,
+    "code_edit": 0.65,
+    "summarise": 0.59,
+    "extract": 0.59,
+    "long_context": 0.59,
+    "reason": 0.59
+   },
+   "strengths": "Claude Opus 5.5 is Anthropic's flagship model for demanding reasoning, coding, and",
+   "line": "anthropic/claude-opus-5.5 | $4/$20 | 1m | int 59 eng 65 | Claude Opus 5.5 is Anthropic's flagship model for demanding reasoning, coding, and"
+  },
+  {
+   "id": "openai/gpt-6.2-sol",
+   "author": "openai",
+   "released": "2026-11-17",
+   "expires": null,
+   "ctx": 1050000,
+   "max_out": 128000,
+   "in": [
+    "file",
+    "image",
+    "text"
+   ],
+   "price": {
+    "in": 2.0,
+    "out": 10.0,
+    "cache_read": 0.1
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Amazon Bedrock",
+    "Azure",
+    "Google",
+    "OpenAI"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 57,
+    "coding": null,
+    "agentic": null,
+    "engineering": 61,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.61,
+    "code_review": 0.61,
+    "code_edit": 0.61,
+    "summarise": 0.57,
+    "extract": 0.57,
+    "long_context": 0.57,
+    "reason": 0.57
+   },
+   "strengths": "GPT-6.2 Sol is an upgrade to GPT-6.1 Sol from OpenAI, positioned below",
+   "line": "openai/gpt-6.2-sol | $2/$10 | 1.05m | int 57 eng 61 | GPT-6.2 Sol is an upgrade to GPT-6.1 Sol from OpenAI, positioned below"
+  },
+  {
+   "id": "openai/gpt-6-astra",
+   "author": "openai",
+   "released": "2026-09-04",
+   "expires": null,
+   "ctx": 1050000,
+   "max_out": 128000,
+   "in": [
+    "file",
+    "image",
+    "text"
+   ],
+   "price": {
+    "in": 10.0,
+    "out": 50.0,
+    "cache_read": 1.0
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Amazon Bedrock",
+    "Azure",
+    "OpenAI"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 57,
+    "coding": null,
+    "agentic": null,
+    "engineering": 62,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.62,
+    "code_review": 0.62,
+    "code_edit": 0.62,
+    "summarise": 0.57,
+    "extract": 0.57,
+    "long_context": 0.57,
+    "reason": 0.57
+   },
+   "strengths": "GPT-6 Astra is OpenAI's flagship model for demanding end-to-end work",
+   "line": "openai/gpt-6-astra | $10/$50 | 1.05m | int 57 eng 62 | GPT-6 Astra is OpenAI's flagship model for demanding end-to-end work"
+  },
+  {
+   "id": "meta/muse-ember",
+   "author": "meta",
+   "released": "2026-11-09",
+   "expires": null,
+   "ctx": 1048576,
+   "max_out": 524288,
+   "in": [
+    "text",
+    "image",
+    "video",
+    "file",
+    "audio"
+   ],
+   "price": {
+    "in": 0.1,
+    "out": 0.5,
+    "cache_read": 0.004
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Google",
+    "Meta"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 36,
+    "coding": null,
+    "agentic": null,
+    "engineering": 42,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.42,
+    "code_review": 0.42,
+    "code_edit": 0.42,
+    "summarise": 0.36,
+    "extract": 0.36,
+    "long_context": 0.36,
+    "reason": 0.36
+   },
+   "strengths": "Muse Ember is the smallest and most efficient model from Meta that\u2019s",
+   "line": "meta/muse-ember | $0.1/$0.5 | 1.04858m | int 36 eng 42 | Muse Ember is the smallest and most efficient model from Meta that\u2019s"
+  },
+  {
+   "id": "deepseek/deepseek-v4.1-flash-1017",
+   "author": "deepseek",
+   "released": "2026-10-17",
+   "expires": null,
+   "ctx": 1048576,
+   "max_out": 384000,
+   "in": [
+    "text",
+    "image"
+   ],
+   "price": {
+    "in": 0.02,
+    "out": 0.2,
+    "cache_read": 0.001
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Alibaba",
+    "Ambient",
+    "Baidu",
+    "BaseTen",
+    "Cloudflare",
+    "Cohere",
+    "CoreWeave",
+    "Crusoe",
+    "DeepInfra",
+    "DeepSeek",
+    "DigitalOcean",
+    "Doubleword",
+    "Featherless",
+    "Fireworks",
+    "Google",
+    "Inceptron",
+    "InferenceNet",
+    "Ionstream",
+    "Makora",
+    "Mistral",
+    "Modal",
+    "ModelRun",
+    "Morph",
+    "Near AI",
+    "Nebius",
+    "Parasail",
+    "Pareto Inference",
+    "Particle AI",
+    "Pearl Research",
+    "PrimaLabs",
+    "PrimeIntellect",
+    "Reka",
+    "Relace",
+    "River",
+    "Sail Research",
+    "SiliconFlow",
+    "StreamLake",
+    "Tenstorrent",
+    "Together",
+    "Venice",
+    "Wafer"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 32,
+    "coding": null,
+    "agentic": null,
+    "engineering": 37,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.37,
+    "code_review": 0.37,
+    "code_edit": 0.37,
+    "summarise": 0.32,
+    "extract": 0.32,
+    "long_context": 0.32,
+    "reason": 0.32
+   },
+   "strengths": "DeepSeek V4.1 Flash 1017 is the October 17, 2026 snapshot of DeepSeek",
+   "line": "deepseek/deepseek-v4.1-flash-1017 | $0.02/$0.2 | 1.04858m | int 32 eng 37 | DeepSeek V4.1 Flash 1017 is the October 17, 2026 snapshot of DeepSeek"
+  },
+  {
+   "id": "inclusionai/ling-3.1-flash",
+   "author": "inclusionai",
+   "released": "2026-10-02",
+   "expires": null,
+   "ctx": 1048576,
+   "max_out": 262144,
+   "in": [
+    "text"
+   ],
+   "price": {
+    "in": 0.075,
+    "out": 0.225,
+    "cache_read": 0.015
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Ant Digital"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 30,
+    "coding": null,
+    "agentic": null,
+    "engineering": 36,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.36,
+    "code_review": 0.36,
+    "code_edit": 0.36,
+    "summarise": 0.3,
+    "extract": 0.3,
+    "long_context": 0.3,
+    "reason": 0.3
+   },
+   "strengths": "Ling 3.1 Flash is a hybrid reasoning mixture-of-experts model from inclusionAI, with",
+   "line": "inclusionai/ling-3.1-flash | $0.075/$0.225 | 1.04858m | int 30 eng 36 | Ling 3.1 Flash is a hybrid reasoning mixture-of-experts model from inclusionAI, with"
+  },
+  {
+   "id": "thinkingmachines/inkling-2-mini",
+   "author": "thinkingmachines",
+   "released": "2026-11-21",
+   "expires": null,
+   "ctx": 1048576,
+   "max_out": 65536,
+   "in": [
+    "text",
+    "image"
+   ],
+   "price": {
+    "in": 0.06,
+    "out": 0.24,
+    "cache_read": 0.012
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Darkbloom",
+    "DeepInfra",
+    "Io Net",
+    "PrimeIntellect"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 20,
+    "coding": null,
+    "agentic": null,
+    "engineering": 28,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.28,
+    "code_review": 0.28,
+    "code_edit": 0.28,
+    "summarise": 0.2,
+    "extract": 0.2,
+    "long_context": 0.2,
+    "reason": 0.2
+   },
+   "strengths": "Inkling 2 Mini is an open-weight multimodal looped transformer from Thinking Machines",
+   "line": "thinkingmachines/inkling-2-mini | $0.06/$0.24 | 1.04858m | int 20 eng 28 | Inkling 2 Mini is an open-weight multimodal looped transformer from Thinking Machines"
+  },
+  {
+   "id": "nvidia/nemotron-3.5-lightning",
+   "author": "nvidia",
+   "released": "2026-08-11",
+   "expires": null,
+   "ctx": 1048576,
+   "max_out": 943718,
+   "in": [
+    "text"
+   ],
+   "price": {
+    "in": 0.05,
+    "out": 0.16,
+    "cache_read": 0.01
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "CoreWeave",
+    "Darkbloom",
+    "DeepInfra",
+    "Fireworks",
+    "ModelRun",
+    "Venice"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 6,
+    "coding": null,
+    "agentic": null,
+    "engineering": 15,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.15,
+    "code_review": 0.15,
+    "code_edit": 0.15,
+    "summarise": 0.06,
+    "extract": 0.06,
+    "long_context": 0.06,
+    "reason": 0.06
+   },
+   "strengths": "NVIDIA Nemotron 3.5 Lightning is an open mixture-of-experts model from NVIDIA, with",
+   "line": "nvidia/nemotron-3.5-lightning | $0.05/$0.16 | 1.04858m | int 6 eng 15 | NVIDIA Nemotron 3.5 Lightning is an open mixture-of-experts model from NVIDIA, with"
+  },
+  {
+   "id": "liquid/lfm-3-1.7b",
+   "author": "liquid",
+   "released": "2026-11-06",
+   "expires": null,
+   "ctx": 262144,
+   "max_out": 8192,
+   "in": [
+    "text"
+   ],
+   "price": {
+    "in": 0.08,
+    "out": 0.2,
+    "cache_read": 0.02
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "Liquid"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 6,
+    "coding": null,
+    "agentic": null,
+    "engineering": 16,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.16,
+    "code_review": 0.16,
+    "code_edit": 0.16,
+    "summarise": 0.06,
+    "extract": 0.06,
+    "long_context": 0.06,
+    "reason": 0.06
+   },
+   "strengths": "A compact 1.7B-parameter text model with a 256K-token context, post-trained for agents",
+   "line": "liquid/lfm-3-1.7b | $0.08/$0.2 | 262k | int 6 eng 16 | A compact 1.7B-parameter text model with a 256K-token context, post-trained for agents"
+  },
+  {
+   "id": "openai/gpt-oss-120b",
+   "author": "openai",
+   "released": "2025-08-05",
+   "expires": null,
+   "ctx": 131072,
+   "max_out": 117964,
+   "in": [
+    "text"
+   ],
+   "price": {
+    "in": 0.03,
+    "out": 0.187,
+    "cache_read": 0.03
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "AkashML",
+    "Amazon Bedrock",
+    "BaseTen",
+    "Cerebras",
+    "CoreWeave",
+    "Crusoe",
+    "DeepInfra",
+    "DigitalOcean",
+    "Google",
+    "Groq",
+    "Mancer 2",
+    "Near AI",
+    "Nebius",
+    "Parasail",
+    "PrimeIntellect",
+    "SambaNova",
+    "SiliconFlow",
+    "Together",
+    "Venice"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 4,
+    "coding": null,
+    "agentic": null,
+    "engineering": 11,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.11,
+    "code_review": 0.11,
+    "code_edit": 0.11,
+    "summarise": 0.04,
+    "extract": 0.04,
+    "reason": 0.04
+   },
+   "strengths": "gpt-oss-120b is an open-weight, 117B-parameter Mixture-of-Experts (MoE) language model from OpenAI designed",
+   "line": "openai/gpt-oss-120b | $0.03/$0.187 | 131k | int 4 eng 11 | gpt-oss-120b is an open-weight, 117B-parameter Mixture-of-Experts (MoE) language model from OpenAI designed"
+  },
+  {
+   "id": "google/gemma-4-26b-a4b-it",
+   "author": "google",
+   "released": "2026-04-03",
+   "expires": null,
+   "ctx": 262144,
+   "max_out": 235929,
+   "in": [
+    "image",
+    "text",
+    "video"
+   ],
+   "price": {
+    "in": 0.0765,
+    "out": 0.255,
+    "cache_read": 0.0425
+   },
+   "structured": true,
+   "zdr": null,
+   "providers": [
+    "AkashML",
+    "Cloudflare",
+    "CoreWeave",
+    "Darkbloom",
+    "DeepInfra",
+    "Google",
+    "Io Net",
+    "Makora",
+    "NextBit",
+    "Parasail",
+    "PrimeIntellect",
+    "SiliconFlow",
+    "Venice"
+   ],
+   "tps": null,
+   "latency_ms": null,
+   "uptime": 100,
+   "scores": {
+    "intelligence": 4,
+    "coding": null,
+    "agentic": null,
+    "engineering": 11,
+    "decision": null
+   },
+   "fit": {
+    "code_read": 0.11,
+    "code_review": 0.11,
+    "code_edit": 0.11,
+    "summarise": 0.04,
+    "extract": 0.04,
+    "long_context": 0.04,
+    "reason": 0.04
+   },
+   "strengths": "Gemma 4 26B A4B IT is an instruction-tuned Mixture-of-Experts (MoE) model from",
+   "line": "google/gemma-4-26b-a4b-it | $0.0765/$0.255 | 262k | int 4 eng 11 | Gemma 4 26B A4B IT is an instruction-tuned Mixture-of-Experts (MoE) model from"
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 {
   "name": "model-router",
   "version": "0.1.0",
-  "description": "Picks an OpenRouter model for a subtask from a pre-computed model data file, then runs the subtask on that model through a headless omp worker. Read mode returns an answer; write mode returns a patch made in a private copy of the repository. Turn it on and off with /router.",
+  "description": "Picks an OpenRouter model for a subtask from a pre-computed model data file, then runs the subtask on that model through a headless omp worker. Read mode returns an answer; write mode returns a patch made in a private copy of the repository. The host worker has network access to any host. The listed network host describes the decision API only.",
   "author": {
     "name": "bl4ck3lk"
   },
@@ -35,6 +35,7 @@
       "title": "Default output price ceiling (USD per million tokens)",
       "description": "Starting value of the output-price filter. Models above it are never offered.",
       "options": [
+        "0",
         "0.5",
         "1",
         "2",

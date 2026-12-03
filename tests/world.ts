@@ -7,7 +7,7 @@ export const DAY = 86_400_000
 /** The mock clock's start: 2026-12-02T00:00:00Z. */
 export const NOW = Date.parse('2026-12-02T00:00:00Z')
 export const DATA_PATH = '/data/models.json'
-export const LOG_PATH = '/home/u/.claude/model-router/decisions.jsonl'
+const logFiles = (files: Map<string, string>) => [...files].filter(([path]) => path.includes('/decisions-')).map(([, text]) => text).join('')
 
 type RawModel = Record<string, unknown> & { id: string }
 
@@ -80,6 +80,7 @@ export type World = {
   decision?: { pick: string } | { status: number; text?: string } | 'fail'
   /** True when the decision model is a Decisions-class model, which the chat endpoint refuses. */
   isChoiceModel?: boolean
+  turnOffDuringDecision?: boolean
   /** What the omp worker answers; absent, a success that prints "worker answer". */
   worker?: Partial<ProcessRunResult> | 'fail'
   /** False when the session folder is not a git repository. */
@@ -93,6 +94,7 @@ export type World = {
   /** Folders that are symbolic links, with the physical path of each. */
   links?: Record<string, string>
   /** What `git status --porcelain` answers, call by call; then an empty answer. */
+  heads?: string[]
   gitStatus?: string[]
   /** The patch `git diff` answers in the private copy; absent, PATCH. */
   patch?: string
@@ -161,6 +163,7 @@ export function setup(on: On, world: Partial<World> = {}) {
   on('http.fetch', ($, e) => {
     const body = JSON.parse(typeof e.init?.body === 'string' ? e.init.body : '{}') as Record<string, unknown>
     fetched.push({ url: e.url, body, authorization: e.init?.headers?.authorization })
+    if (state.turnOffDuringDecision) store.set('on', false)
     const decision = state.decision ?? { pick: 'mid/b' }
     if (decision === 'fail') return { deny: 'the request timed out' }
     if ('status' in decision) return { value: { status: decision.status, ok: false, headers: {}, text: decision.text ?? 'error' } }
@@ -172,14 +175,16 @@ export function setup(on: On, world: Partial<World> = {}) {
       const answers = { pick: { type: 'choice', choice: decision.pick, probabilities: { [decision.pick]: 0.81 }, confidence: 0.6 } }
       return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ answers, usage: { cost: 0.000004 } }) } }
     }
-    const content = `Here is my pick: {"model": "${decision.pick}", "reason": "fits the task"}`
+    const content = `{"model": "${decision.pick}", "reason": "fits the task"}`
     const text = JSON.stringify({ choices: [{ message: { content } }], usage: { cost: 0.0002 } })
     return { value: { status: 200, ok: true, headers: {}, text } }
   })
   on('process.run', ($, e) => {
     const [program, ...args] = e.argv
+    if (program === '/usr/bin/which' || program === '/bin/realpath') return { value: { ...EXITED, stdout: '/bin/omp' } }
     if (program === 'git') {
       gits.push({ args, cwd: e.init?.cwd, env: e.init?.env })
+      if (args.includes('--verify')) return { value: { ...EXITED, stdout: state.heads?.shift() ?? 'a'.repeat(40) } }
       if (args[0] === 'rev-parse') return { value: state.isRepo === false ? { ...EXITED, exitCode: 128 } : { ...EXITED, stdout: '/proj\n' } }
       if (args[0] === 'status') return { value: { ...EXITED, stdout: state.gitStatus?.shift() ?? '' } }
       if (args.includes('diff')) {
@@ -229,7 +234,7 @@ export function setup(on: On, world: Partial<World> = {}) {
     files,
     dataReads: () => dataReads,
     logLines: () =>
-      (files.get(LOG_PATH) ?? '')
+      logFiles(files)
         .split('\n')
         .filter(Boolean)
         .map(line => JSON.parse(line) as Record<string, unknown>),

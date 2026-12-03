@@ -33,7 +33,7 @@ marketplace with `bl4ck3lk/easy-or-router`, then Add plugin.
 | Command | Effect |
 | --- | --- |
 | `/router on` | Adds the `delegate` tool. Holds across sessions. |
-| `/router off` | Removes the tool. The mod then makes no call. |
+| `/router off` | Removes the tool and blocks new decision calls and worker launches. A running request or worker can finish and incur cost. |
 | `/router` or `/router status` | State, data file age, filters, session totals. |
 | `/router filters` | Active filters, match count, first matches. |
 | `/router filter <name> <value>` | Sets one filter. |
@@ -48,12 +48,12 @@ shows the picked model, its prices and the reason.
 
 1. Reads the model data file. The file is parsed once for each change of the file.
 2. Takes the shortlist for the task type, applies the filters, keeps the first 10.
-3. Asks the decision model for one of them. A pick for the same task type, brief
-   size, filters and file is reused in the session.
+3. Asks the decision model for one of them. A pick for the same task type, exact brief,
+   filters and model data is reused in the session.
 4. Checks that the answer is one of the offered models. Any other answer, an HTTP
    error or a timeout fails the call, and the main agent does the task itself.
 5. Runs `omp --print` on the picked model with a time limit and a cost limit.
-6. Returns the worker's result and writes one log line.
+6. Returns the worker's result and writes one log line. At the worker cost limit, any available text is marked partial and write mode withholds the patch.
 
 With no decision model set, or no OpenRouter key, step 3 takes the first model of
 the shortlist. With no key, step 5 then refuses to run the worker.
@@ -77,7 +77,7 @@ OpenRouter, so its request shape can change.
 
 Write mode never changes the session folder:
 
-1. The mod exports `HEAD` twice with `git archive` into
+1. The mod checks for a clean tree, records the commit ID, and unpacks one archive of that commit twice into
    `~/.claude/model-router/work/<id>/`: `a` stays pristine, the worker gets `b`.
    Neither has a `.git` folder.
 2. The worker edits files in `b`. It has no tool that runs a command or a test.
@@ -85,19 +85,17 @@ Write mode never changes the session folder:
    export with no system, user or repository configuration, and saves it as
    `~/.claude/model-router/patches/<id>.patch`.
 4. The mod removes both exports, also when the worker fails.
-5. The main agent reads the patch and applies it with `git apply`. That step
+5. The main agent reviews the patch, checks that HEAD still matches its base and the tree is clean, and applies it with `git apply`. That step
    passes Claude Code's permission prompts and any mod that guards shell commands.
 
-The patch is withheld, and the call fails, when `git status` of the session
-folder changed during the run, or when the patch writes under a `.git` folder.
+The patch is withheld, and the call fails, when the final check finds a different HEAD or a dirty tree, or when the patch writes under a `.git` folder.
 
 Limits of write mode:
 
 - It needs a git repository with at least one commit.
-- The worker starts from `HEAD`. It does not see uncommitted, untracked or
-  ignored files, and the result says so when there are uncommitted changes.
+- Commit or move staged changes, unstaged changes and untracked files before starting. Ignored files are absent from the export.
 - Submodule content and Git LFS content are not in the export.
-- Patch files are kept. Delete `~/.claude/model-router/patches/` when you want.
+- When saving a patch, the router removes generated patch files older than seven days. Copy a patch elsewhere to keep it longer.
 
 ## The sandbox
 
@@ -108,15 +106,9 @@ prompt does not set these limits; the sandbox does:
   fresh `omp` state folder made for the run, which also holds its temporary
   files, and three device files (`/dev/null`, `/dev/tty`, `/dev/dtracehelper`)
   stay writable.
-- **Reads of the home folder:** the repository (read mode) or the export (write
-  mode), the fresh state folder, and `omp`'s native library in `~/.omp/natives`.
-  Everything else under the home folder is unreadable, so a worker cannot send
-  your keys or other projects to a model provider.
-- **Your own `~/.omp`:** the worker can neither read nor write it. It cannot
-  read stored credentials, and it cannot leave configuration or an extension
-  for a later `omp` run. The mod sets `PI_CODING_AGENT_DIR` to the fresh folder
-  and removes that folder after the run.
-- **Not limited:** the network, and reads outside the home folder.
+- **File contents:** the worker can read the repository or session folder in read mode and the private export in write mode. It can also read its fresh state, the resolved `omp` executable, `~/.omp/natives`, and the system libraries, shared resources, devices and network configuration listed in `hooks/route.ts`. The profile allows file metadata elsewhere. Files inside the selected project, including local secrets, are readable in read mode.
+- **Worker state:** `PI_CODING_AGENT_DIR` points to the fresh folder. The mod removes it after the run.
+- **Network:** the worker can reach any host. The manifest lists the host used by the mod's decision API.
 - **Keychain:** the worker's `omp` runs with `OMP_AUTH_ENCRYPT=0`, so it does
   not ask the macOS keychain for a key. The state folder holds no credential.
 
@@ -161,6 +153,8 @@ Set them in `/config`, under the mod's name.
 | Default output price ceiling | Starting value of `output-price` | `2` |
 | Worker cost limit | USD limit for one delegation | `0.25` |
 
+The output price must be finite and nonnegative. The worker limit must be greater than zero and at most $2. Claude Code substitutes the picker default for an unlisted value. The hook rejects invalid limits it receives.
+
 The worker gets the same key in its environment, never on its command line.
 It does not use the credentials that `omp` stores. With no key, no worker runs.
 
@@ -171,10 +165,10 @@ It does not use the credentials that `omp` stores. With no key, no worker runs.
   `provider.data_collection: "deny"`.
 - **Worker**, through `omp` to OpenRouter and the provider behind the picked
   model: the brief, and the content of every file the worker reads. The sandbox
-  limits those files to the repository or the export. Your
+  permits the project and runtime reads listed above. Your
   OpenRouter account privacy settings decide the data policy of this traffic;
   the mod cannot set it.
-- Nothing is sent while the router is off, or when no delegation happens.
+- Turning the router off blocks new calls. A worker already running can continue sending requests until it exits.
 
 The worker runs outside Claude Code's permission prompts. It has only the tools
 of its mode, with no MCP server, extension, custom tool or shell, and it runs
@@ -182,7 +176,7 @@ inside the sandbox described above.
 
 ## Decision log
 
-`~/.claude/model-router/decisions.jsonl`, one JSON line for each delegation:
+Each session writes `~/.claude/model-router/decisions-<session-id>.jsonl`. When the file exceeds 2 MiB, the next entry starts a new segment. Completed segments have a unique suffix. Existing `decisions.jsonl` logs remain readable. Each worker attempt records:
 time, task type, mode, brief length, model, prices, cache state, decision time and
 cost, worker time, worker cost, and whether the worker succeeded. The brief's text is not
 logged.

@@ -16,6 +16,7 @@ import {
   shortlist,
   touchesGitFolder,
   workerArgv,
+  validLimits,
 } from '../hooks/route'
 import { NOW, rawData } from './world'
 
@@ -119,7 +120,7 @@ test('a decision outside the offered models is an error', () => {
     ok: true,
     value: { model: 'mid/b', reason: 'good fit', cost: 0.001 },
   })
-  expect(parseDecision(reply('Sure. {"model":"cheap/a","reason":"x"} Done.'), offered).ok).toBe(true)
+  expect(parseDecision(reply('Sure. {"model":"cheap/a","reason":"x"} Done.'), offered).ok).toBe(false)
   // dear/d is in the file, but the price filter kept it out of the offer.
   expect(parseDecision(reply('{"model":"dear/d","reason":"best"}'), offered).ok).toBe(false)
   expect(parseDecision(reply('{"model":"made/up","reason":"x"}'), offered).ok).toBe(false)
@@ -139,13 +140,13 @@ test('the decision request puts the fixed part first and denies data collection'
   expect(body.messages[1]?.content.length).toBe('Task type: code_read\nBrief:\n'.length + 4000)
 })
 
-test('one pick is reused only for the same task, size, filters and file', () => {
-  const key = cacheKey('code_read', 100, { outputPrice: 2 }, 1)
-  expect(cacheKey('code_read', 900, { outputPrice: 2 }, 1)).toBe(key)
-  expect(cacheKey('summarise', 100, { outputPrice: 2 }, 1)).not.toBe(key)
-  expect(cacheKey('code_read', 5000, { outputPrice: 2 }, 1)).not.toBe(key)
-  expect(cacheKey('code_read', 100, { outputPrice: 1 }, 1)).not.toBe(key)
-  expect(cacheKey('code_read', 100, { outputPrice: 2 }, 2)).not.toBe(key)
+test('one pick is reused only for the same task, brief, filters and file', () => {
+  const key = cacheKey('code_read', 'task', { outputPrice: 2 }, 1)
+  expect(cacheKey('code_read', 'task', { outputPrice: 2 }, 1)).toBe(key)
+  expect(cacheKey('summarise', 'task', { outputPrice: 2 }, 1)).not.toBe(key)
+  expect(cacheKey('code_read', 'tusk', { outputPrice: 2 }, 1)).not.toBe(key)
+  expect(cacheKey('code_read', 'task', { outputPrice: 1 }, 1)).not.toBe(key)
+  expect(cacheKey('code_read', 'task', { outputPrice: 2 }, 2)).not.toBe(key)
 })
 
 test('the worker output gives the last answer text and the summed cost', () => {
@@ -195,15 +196,10 @@ test('a write worker may edit files and still runs no command', () => {
 })
 
 test('the sandbox profile limits writes to the copy and home reads to the project', () => {
-  expect(sandboxProfile('/Users/u', '/Users/u/proj', '/w/state').split('\n')).toEqual([
-    '(version 1)',
-    '(allow default)',
-    '(deny file-write*)',
-    '(allow file-write* (subpath "/w/state") (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))',
-    '(deny file-read* (subpath "/Users/u"))',
-    '(allow file-read-metadata (subpath "/Users/u"))',
-    '(allow file-read* (subpath "/Users/u/proj") (subpath "/w/state") (subpath "/Users/u/.omp/natives"))',
-  ])
+  const profile = sandboxProfile('/Users/u', '/Users/u/proj', '/w/state')
+  expect(profile).toContain('(deny file-read*)')
+  expect(profile).toContain('(deny file-write*)')
+  expect(profile).toContain('(subpath "/Users/u/proj")')
   expect(sandboxProfile('/Users/u', '/w/b', '/w/state', '/w/b')).toContain('(allow file-write* (subpath "/w/b") (subpath "/w/state")')
   // A quote or a backslash in a path cannot end the string and add a rule.
   expect(sandboxProfile('/Users/u', '/p/a") (subpath "/', '/w/state')).toContain('(subpath "/p/a\\") (subpath \\"/")')
@@ -247,4 +243,18 @@ test('a task type named __proto__ is stored as a shortlist', () => {
   const parsed = parseData(text)
   if (!parsed.ok) throw new Error(parsed.error)
   expect(shortlist(parsed.value, '__proto__', {}, NOW).map(m => m.id)).toEqual(['cheap/a'])
+})
+
+test('an empty or tool-only final event keeps the last usable turn', () => {
+  const turn = { type: 'turn_end', message: { role: 'assistant', content: [{ type: 'text', text: 'answer' }] } }
+  for (const messages of [[], [{ role: 'assistant', content: [{ type: 'toolCall' }] }]]) {
+    const events = [turn, { type: 'agent_end', messages }]
+    expect(parseWorkerOutput(events.map(event => JSON.stringify(event)).join('\n')).text).toBe('answer')
+  }
+})
+
+test('the hook accepts a zero price ceiling and rejects invalid limits', () => {
+  expect(validLimits('0', '0.10')).toBe(true)
+  for (const price of ['', '-1', 'Infinity', 'abc']) expect(validLimits(price, '0.25')).toBe(false)
+  for (const limit of ['', '0', '-1', 'Infinity', '1e9', 'abc']) expect(validLimits('2', limit)).toBe(false)
 })

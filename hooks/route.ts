@@ -252,11 +252,14 @@ export function readFilters(stored: unknown, defaultOutputPrice: number): Filter
   return filters
 }
 
-const sizeBucket = (length: number) => (length < 2000 ? 'small' : length < 10_000 ? 'medium' : 'large')
+export function validLimits(price: string, limit: string): boolean {
+  return price.trim() !== '' && Number.isFinite(Number(price)) && Number(price) >= 0 &&
+    Number(limit) > 0 && Number(limit) <= 2
+}
 
-/** One pick is reused for the same task type, brief size, filters and data file. */
-export const cacheKey = (taskType: string, briefLength: number, filters: Filters, dataVersion: number) =>
-  JSON.stringify([taskType, sizeBucket(briefLength), dataVersion, describeFilters(filters)])
+/** Cache only identical inputs to the model selection. */
+export const cacheKey = (taskType: string, brief: string, filters: Filters, dataVersion: number) =>
+  JSON.stringify([taskType, brief, dataVersion, filters])
 
 const INSTRUCTIONS = [
   'You pick one model to run a read-only subtask for a coding agent.',
@@ -292,10 +295,9 @@ export function parseDecision(replyText: string, offered: readonly Model[]): Par
   const choices = isRecord(reply) ? reply.choices : undefined
   const message = Array.isArray(choices) && isRecord(choices[0]) ? choices[0].message : undefined
   const content = isRecord(message) && typeof message.content === 'string' ? message.content : ''
-  const found = /\{[\s\S]*\}/.exec(content)
   let answer: unknown
   try {
-    answer = found ? JSON.parse(found[0]) : undefined
+    answer = JSON.parse(content)
   } catch {
     answer = undefined
   }
@@ -409,7 +411,7 @@ export function parseWorkerOutput(stdout: string): { text: string; cost: number 
     }
   }
   let agentEnd: Record<string, unknown> | undefined
-  let lastTurnEnd: Record<string, unknown> | undefined
+  let lastTurnText = ''
   let cost = 0
   let sawCost = false
   for (const event of events) {
@@ -418,7 +420,8 @@ export function parseWorkerOutput(stdout: string): { text: string; cost: number 
       continue
     }
     if (event.type !== 'turn_end') continue
-    lastTurnEnd = event
+    const turnText = messageText(event.message)
+    if (turnText) lastTurnText = turnText
     const message = isRecord(event.message) ? event.message : undefined
     const usage = message && isRecord(message.usage) ? message.usage : undefined
     const total = usage && isRecord(usage.cost) ? usage.cost.total : undefined
@@ -434,17 +437,17 @@ export function parseWorkerOutput(stdout: string): { text: string; cost: number 
       const message = messages[i]
       if (isRecord(message) && message.role === 'assistant') {
         text = messageText(message)
-        break
+        if (!text) text = lastTurnText
+        if (text) break
       }
     }
-  } else if (lastTurnEnd) {
-    text = messageText(lastTurnEnd.message)
   }
+  if (!text) text = lastTurnText
   return { text, cost: sawCost ? cost : null }
 }
 
-export const workerArgv = (modelId: string, brief: string, maxCost: string, mode: Mode): string[] => [
-  'omp',
+export const workerArgv = (modelId: string, brief: string, maxCost: string, mode: Mode, executable = 'omp'): string[] => [
+  executable,
   '--print',
   '--mode=json',
   '--no-session',
@@ -475,18 +478,21 @@ const quoted = (path: string) => `"${path.replace(/\\/g, '\\\\').replace(/"/g, '
  * The macOS sandbox profile the worker runs under. The worker model, or text in a file it reads,
  * may try anything its tools allow, so the limits are set here and not in the prompt:
  * it writes only in `writable` (nowhere in read mode), in `state`, a fresh omp state folder made
- * for this run that also holds its temporary files, and to three device files, and of the home folder it reads only `readable`, `state` and omp's native library.
+ * for this run that also holds its temporary files, and to three device files. Read access includes
+ * the selected folder, the runtime files below, and file metadata.
  * It can neither read nor write the person's own omp folder, which holds credentials, configuration
  * and extensions. Paths must be physical paths.
  */
-export function sandboxProfile(home: string, readable: string, state: string, writable?: string): string {
+export function sandboxProfile(home: string, readable: string, state: string, writable?: string, executable?: string): string {
   return [
     '(version 1)',
     '(allow default)',
     '(deny file-write*)',
     `(allow file-write* ${writable ? `(subpath ${quoted(writable)}) ` : ''}(subpath ${quoted(state)}) (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))`,
-    `(deny file-read* (subpath ${quoted(home)}))`,
-    `(allow file-read-metadata (subpath ${quoted(home)}))`,
+    '(deny file-read*)',
+    '(allow file-read-metadata)',
+    '(allow file-read* (literal "/") (subpath "/System/Library") (subpath "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld") (subpath "/usr/lib") (subpath "/usr/share") (literal "/dev/null") (literal "/dev/urandom") (literal "/dev/random") (literal "/private/etc/resolv.conf") (literal "/private/etc/hosts") (literal "/private/etc/ssl/cert.pem"))',
+    ...(executable ? [`(allow file-read* (literal ${quoted(executable)}))`] : []),
     `(allow file-read* (subpath ${quoted(readable)}) (subpath ${quoted(state)}) (subpath ${quoted(`${home}/.omp/natives`)}))`,
   ].join('\n')
 }

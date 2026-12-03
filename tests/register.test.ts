@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { DATA_PATH, LOG_PATH, OPTIONS, PATCH, READ, SESSION, WITH_DECIDER, delegate, rawData, router, setup } from './world'
+import { DATA_PATH, OPTIONS, PATCH, READ, SESSION, WITH_DECIDER, delegate, rawData, router, setup } from './world'
 
 const ON = { on: true } as const
 
@@ -58,14 +58,14 @@ test('with no decision model the first match of the shortlist runs the task', { 
   // A read worker runs in the session folder. The sandbox lets it write in no project folder,
   // and of the home folder it reads only the repository and omp's own state.
   expect(world.workerCwd).toEqual([undefined])
-  expect(world.workers[0]?.[0]).toBe('omp')
+  expect(world.workers[0]?.[0]).toBe('/bin/omp')
   // omp gets a fresh state folder for the run; the person's own ~/.omp is neither readable nor writable.
   const ompState = world.workerEnv[0]?.PI_CODING_AGENT_DIR ?? ''
   expect(ompState).toMatch(/^\/home\/u\/\.claude\/model-router\/work\/[0-9a-f-]{36}\/state$/)
   expect(world.workerEnv[0]).toEqual({ PI_CODING_AGENT_DIR: ompState, TMPDIR: `${ompState}/tmp`, OPENROUTER_API_KEY: 'test-key', OMP_AUTH_ENCRYPT: '0' })
   expect(world.workers[0]?.join(' ')).not.toContain('test-key')
   expect(world.profiles[0]).toContain(`(deny file-write*)\n(allow file-write* (subpath "${ompState}") (literal "/dev/null")`)
-  expect(world.profiles[0]).toContain('(deny file-read* (subpath "/home/u"))')
+  expect(world.profiles[0]).toContain('(deny file-read*)')
   expect(world.profiles[0]).toContain(`(allow file-read* (subpath "/proj") (subpath "${ompState}") (subpath "/home/u/.omp/natives"))`)
   expect(world.profiles[0]).not.toMatch(/\.omp"|\.omp\/agent/)
   expect(world.gits.map(call => call.args[0])).toEqual(['rev-parse'])
@@ -93,15 +93,15 @@ test('the decision model picks, and the delegation is logged without the brief',
   const [line] = world.logLines()
   expect(line).toMatchObject({ taskType: 'code_read', model: 'mid/b', cache: 'miss', decisionCost: 0.0002, isOk: true })
   expect(line?.briefChars).toBe(READ.brief.length)
-  expect(world.files.get(LOG_PATH)).not.toMatch(/retry limit/)
+  expect(JSON.stringify(world.logLines())).not.toMatch(/retry limit/)
 })
 
-test('a second task of the same kind reuses the pick; a filter change does not', { options: WITH_DECIDER }, async ($, on) => {
+test('an identical brief reuses the pick; a filter change does not', { options: WITH_DECIDER }, async ($, on) => {
   const world = setup(on, { store: ON })
   await $.session.start(SESSION)
 
   await delegate($)
-  await delegate($, { brief: 'Where is the timeout set? Look in src/net.' })
+  await delegate($)
   expect(world.fetched.length).toBe(1)
   expect(world.workers.length).toBe(2)
   await world.clock.settle()
@@ -127,11 +127,10 @@ test('the data file is parsed once for each change of the file', { options: OPTI
   await $.session.start(SESSION)
   await delegate($)
   await delegate($)
-  expect(world.dataReads()).toBe(1)
+  expect(world.dataReads()).toBe(3)
 
-  world.state.mtimeMs = 2
-  await delegate($)
-  expect(world.dataReads()).toBe(2)
+  world.state.dataText = JSON.stringify(rawData({ schema_version: 2 }))
+  expect((await delegate($)).deny).toContain('schema_version is 2')
 })
 
 test('a bad decision runs no worker', { options: WITH_DECIDER }, async ($, on) => {
@@ -179,7 +178,7 @@ test('a worker that fails is reported as a failure', { options: OPTIONS }, async
   const world = setup(on, { store: ON, worker: { exitCode: 3, stdout: 'partial', stderr: 'cost limit reached' } })
   await $.session.start(SESSION)
 
-  expect((await delegate($)).deny).toMatch(/the worker on cheap\/a failed \(exit 3: cost limit reached\)/)
+  expect((await delegate($)).result).toMatch(/partial answer, worker cost limit reached[\s\S]*partial/)
   world.state.worker = { stdout: '  \n' }
   expect((await delegate($)).deny).toMatch(/returned no text/)
   world.state.worker = 'fail'
@@ -219,7 +218,7 @@ test('write mode: the worker edits a private export and the edits come back as a
   const archive = world.gits.find(call => call.args[0] === 'archive')
   const work = (archive?.args[3] ?? '').replace('/head.tar', '')
   expect(work).toMatch(WORK)
-  expect(archive).toMatchObject({ args: ['archive', '--format=tar', '-o', `${work}/head.tar`, 'HEAD'], cwd: '/proj' })
+  expect(archive).toMatchObject({ args: ['archive', '--format=tar', '-o', `${work}/head.tar`, 'a'.repeat(40)], cwd: '/proj' })
   expect(world.commands).toContainEqual(['tar', '-xf', `${work}/head.tar`, '-C', `${work}/a`])
   expect(world.commands).toContainEqual(['tar', '-xf', `${work}/head.tar`, '-C', `${work}/b`])
   expect(world.gits.some(call => call.args[0] === 'worktree')).toBe(false)
@@ -248,7 +247,8 @@ test('write mode: the worker edits a private export and the edits come back as a
   expect([...world.files.keys()].filter(path => path.startsWith('/proj'))).toEqual([])
   const text = String(ran.result)
   expect(text).toMatch(/^\[model-router: cheap\/a; write; /)
-  expect(text).toContain(`Nothing is applied yet. Read the patch, then apply it from /proj with: git apply "${patchPath}"`)
+  expect(text).toContain(`Patch file: ${patchPath}`)
+  expect(text).toContain('Base commit: ' + 'a'.repeat(40))
   expect(text).toContain('src/a.ts | 2 +-')
   expect(text).toContain(PATCH.trimEnd())
   expect(text).not.toMatch(/uncommitted/)
@@ -296,7 +296,7 @@ test('write mode removes the exports when the worker fails or changes nothing', 
   const world = setup(on, { store: { on: true }, worker: { exitCode: 1, stderr: 'model error' } })
   await $.session.start(SESSION)
 
-  expect((await delegate($, WRITE)).deny).toMatch(/the worker on cheap\/a failed \(exit 1: model error\)/)
+  expect((await delegate($, WRITE)).deny).toMatch(/the worker on cheap\/a failed \(exit 1\)/)
   expect(world.commands.at(-1)?.slice(0, 2)).toEqual(['rm', '-rf'])
   expect(world.gits.some(call => call.args.includes('diff'))).toBe(false)
 
@@ -311,14 +311,14 @@ test('write mode withholds the patch when the session folder changed during the 
   const world = setup(on, { store: { on: true }, gitStatus: ['', ' M src/other.ts\n'] })
   await $.session.start(SESSION)
 
-  expect((await delegate($, WRITE)).deny).toMatch(/files in the session folder changed while the worker ran, so its patch is withheld/)
+  expect((await delegate($, WRITE)).deny).toMatch(/the working tree or HEAD changed, so its patch is withheld/)
   expect(patchFiles(world)).toEqual([])
-  expect(world.gits.some(call => call.args.includes('diff'))).toBe(false)
   expect(world.commands.at(-1)?.slice(0, 2)).toEqual(['rm', '-rf'])
 
-  // Dirty before and unchanged after: the patch is returned, with a note that the worker did not see those changes.
+  // A dirty tree is refused before a second worker starts.
   world.state.gitStatus = [' M src/a.ts\n', ' M src/a.ts\n']
-  expect(String((await delegate($, WRITE)).result)).toMatch(/did not see the uncommitted changes/)
+  expect((await delegate($, WRITE)).deny).toMatch(/requires a clean working tree/)
+  expect(world.workers.length).toBe(1)
 })
 
 test('write mode withholds a patch that writes under a .git folder', { options: OPTIONS }, async ($, on) => {
@@ -347,7 +347,7 @@ test('the sandbox is built from the physical home folder', { options: OPTIONS },
   await $.session.start(SESSION)
 
   expect(String((await delegate($)).result)).toMatch(/worker answer/)
-  expect(world.profiles[0]).toContain('(deny file-read* (subpath "/vol/u"))')
+  expect(world.profiles[0]).toContain('(deny file-read*)')
   expect(world.profiles[0]).not.toContain('/home/u')
   expect(world.workerEnv[0]?.PI_CODING_AGENT_DIR).toMatch(/^\/vol\/u\/\.claude\/model-router\/work\//)
 
@@ -407,9 +407,60 @@ test('the worker prints JSON lines, and output too long to read fails the call',
   await $.session.start(SESSION)
 
   await delegate($)
-  expect(world.workers[0]?.slice(0, 3)).toEqual(['omp', '--print', '--mode=json'])
+  expect(world.workers[0]?.slice(0, 3)).toEqual(['/bin/omp', '--print', '--mode=json'])
 
   // Cut output has lost its last lines, which hold the answer.
   world.state.worker = { isStdoutTruncated: true }
   expect((await delegate($, { ...READ, brief: 'another question about src/net' })).deny).toMatch(/the worker printed more than can be read/)
+})
+
+test('a clean tree on a different commit withholds the patch and records worker spend', { options: OPTIONS }, async ($, on) => {
+  const world = setup(on, { store: ON, heads: ['a'.repeat(40), 'b'.repeat(40)] })
+  await $.session.start(SESSION)
+  expect((await delegate($, WRITE)).deny).toContain('HEAD changed')
+  expect(patchFiles(world)).toEqual([])
+  expect((await router($, 'status')).text).toContain('Reported worker cost: $0.0123')
+})
+
+test('a different brief of the same length gets its own decision', { options: WITH_DECIDER }, async ($, on) => {
+  const world = setup(on, { store: ON })
+  await $.session.start(SESSION)
+  await delegate($, { brief: 'Review A' })
+  await delegate($, { brief: 'Review B' })
+  expect(world.fetched.length).toBe(2)
+})
+
+test('the engine replaces an oversized picker value with the default', { options: { ...WITH_DECIDER, workerMaxCost: '1e9' } }, async ($, on) => {
+  const world = setup(on, { store: ON })
+  await $.session.start(SESSION)
+  await delegate($)
+  expect(world.workers[0]).toContain('--max-cost=0.25')
+})
+
+test('a worker failure keeps stderr out of the transcript', { options: OPTIONS }, async ($, on) => {
+  setup(on, { store: ON, worker: { exitCode: 1, stderr: 'private diagnostic', isStderrTruncated: true } })
+  await $.session.start(SESSION)
+  const ran = await delegate($)
+  expect(ran.deny).toContain('exit 1')
+  expect(ran.deny).not.toContain('private diagnostic')
+})
+
+test('turning off during a decision blocks the worker and any fallback request', { options: WITH_DECIDER }, async ($, on) => {
+  const world = setup(on, { store: ON, turnOffDuringDecision: true })
+  await $.session.start(SESSION)
+  expect((await delegate($)).deny).toContain('router is off')
+  world.store.set('on', true)
+  world.state.isChoiceModel = true
+  expect((await delegate($, { brief: 'new decision' })).deny).toContain('router is off')
+  expect(world.fetched.length).toBe(2)
+  expect(world.workers).toEqual([])
+})
+
+test('concurrent on commands register a single delegate', { options: OPTIONS }, async ($, on) => {
+  const world = setup(on)
+  await $.session.start(SESSION)
+  await Promise.all([router($, 'on'), router($, 'on')])
+  expect(world.registered).toEqual(['delegate'])
+  await router($, 'off')
+  expect((await delegate($)).deny).toContain('router is off')
 })

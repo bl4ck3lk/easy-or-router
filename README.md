@@ -1,7 +1,7 @@
 # model-router
 
-A Claude Code mod. It picks an OpenRouter model for a subtask from a pre-computed
-model data file, then runs the subtask on that model through a headless `omp`
+A Claude Code mod. It picks an OpenRouter model for a subtask from a cached
+OpenRouter model inventory, then runs the subtask on that model through a headless `omp`
 worker. The main agent gets back an answer (read mode) or a patch (write mode).
 
 A Claude Code subagent can run Claude models only. The worker is therefore a
@@ -46,7 +46,8 @@ shows the picked model, its prices and the reason.
 
 ## What one delegation does
 
-1. Reads the model data file. The file is parsed once for each change of the file.
+1. Refreshes the managed model inventory if missing or stale, then reads it.
+   The file is parsed once for each change. Custom files are read without refresh.
 2. Takes the shortlist for the task type, applies the filters, keeps the first 10.
 3. Asks the decision model for one of them. A pick for the same task type, exact brief,
    filters and model data is reused in the session.
@@ -108,7 +109,7 @@ prompt does not set these limits; the sandbox does:
   stay writable.
 - **File contents:** the worker can read the repository or session folder in read mode and the private export in write mode. It can also read its fresh state, the resolved `omp` executable, `~/.omp/natives`, and the system libraries, shared resources, devices and network configuration listed in `hooks/route.ts`. The profile allows file metadata elsewhere. Files inside the selected project, including local secrets, are readable in read mode.
 - **Worker state:** `PI_CODING_AGENT_DIR` points to the fresh folder. The mod removes it after the run.
-- **Network:** the worker can reach any host. The manifest lists the host used by the mod's decision API.
+- **Network:** the worker can reach any host. The manifest lists the host used by the mod's decision and inventory APIs.
 - **Keychain:** the worker's `omp` runs with `OMP_AUTH_ENCRYPT=0`, so it does
   not ask the macOS keychain for a key. The state folder holds no credential.
 
@@ -147,11 +148,15 @@ Set them in `/config`, under the mod's name.
 
 | Setting | Meaning | Default |
 | --- | --- | --- |
-| Model data file | Absolute path of the data file | the fixture in `fixtures/` |
+| Model data file | Absolute path of the data file | `~/.claude/model-router/models.json` (managed cache) |
+| Model inventory maximum age (hours) | Refresh the managed cache on next use at this age | `24` |
 | Decision model | OpenRouter model ID that makes the pick | none |
 | OpenRouter API key | Key for the decision call | `OPENROUTER_API_KEY` |
 | Default output price ceiling | Starting value of `output-price` | `2` |
 | Worker cost limit | USD limit for one delegation | `0.25` |
+
+The inventory age must be finite and greater than zero; fractional hours are allowed.
+An explicit Model data file path disables automatic refresh for that file.
 
 The output price must be finite and nonnegative. The worker limit must be greater than zero and at most $2. Claude Code substitutes the picker default for an unlisted value. The hook rejects invalid limits it receives.
 
@@ -160,6 +165,8 @@ It does not use the credentials that `omp` stores. With no key, no worker runs.
 
 ## What leaves the machine
 
+- **Inventory refresh**, to `openrouter.ai`: a public catalog GET request, with
+  pagination if needed. It sends no API key, brief or project content.
 - **Decision call**, to `openrouter.ai`: the task type, the first 4000 characters
   of the brief, and the shortlist lines. The request sets
   `provider.data_collection: "deny"`.
@@ -168,7 +175,7 @@ It does not use the credentials that `omp` stores. With no key, no worker runs.
   permits the project and runtime reads listed above. Your
   OpenRouter account privacy settings decide the data policy of this traffic;
   the mod cannot set it.
-- Turning the router off blocks new calls. A worker already running can continue sending requests until it exits.
+- Turning the router off blocks new decision calls, workers and automatic inventory checks. An inventory refresh already in progress can finish. A worker already running can continue sending requests until it exits.
 
 The worker runs outside Claude Code's permission prompts. It has only the tools
 of its mode, with no MCP server, extension, custom tool or shell, and it runs
@@ -189,19 +196,43 @@ logged.
 sample whatever their rank, for example
 `python3 scripts/build_fixture.py models.json fixtures/models.json meta/muse-ember`.
 
-The build step does the slow work; the mod only selects:
+With Model data file empty, the plugin fetches the public
+`/api/v1/models` catalog and saves schema version 1 to
+`~/.claude/model-router/models.json`. No external build step or API key is needed.
+It checks `generated_at` when you enable the router, restore an enabled session,
+delegate, or inspect status or filters while enabled. At the configured age
+(default 24 hours), the next use refreshes the file. There is no background timer.
+
+A refresh validates the complete result before an atomic file replacement.
+Concurrent calls in one session share the refresh. A failed fetch or save keeps
+the last valid cache, shows a warning, and waits five minutes before retrying on
+next use. With no valid cache, the router stays off. Status shows refresh failures.
+Separate sessions can each fetch; each writes a complete file.
+
+The inventory uses the existing format:
 
 - Prices are numbers in USD per million tokens. Dates are ISO days.
 - The file holds only models that support tools and text output. It leaves out
-  alias entries and router meta-models. A negative price refuses the whole file.
+  alias entries, router meta-models and expired entries. The catalog converter
+  skips negative-price router entries. A negative price in a custom file refuses
+  that file.
 - `line` is the text the decision model reads for a model, already rendered.
 - `shortlists` gives, for each task type, the model IDs from best to worst.
-- A file with another `schema_version` keeps the router off.
+- A custom file with another `schema_version` keeps the router off. An invalid
+  managed cache triggers a rebuild.
 
 In the fixture, `fit` is a benchmark index divided by 100, `strengths` is the
 first 12 words of the API description, and `zdr`, `tps` and `latency_ms` are
-`null`, because the public API did not return them. A full build script does not
-exist yet.
+`null`, because the public API did not return them.
+
+The managed inventory includes all eligible catalog models, including free
+models and models without benchmarks. Its shortlists use the fixture's benchmark
+fallback order and output-price tie break. Models without a usable benchmark
+remain available by exact ID but are absent from ranked shortlists. The
+`long_context` shortlist requires at least 200,000 context tokens. The managed
+inventory does not fetch per-provider endpoints: `providers` is empty, and
+`zdr`, `tps`, `latency_ms` and `uptime` are `null`. A throughput filter therefore
+matches no managed-inventory models.
 
 ## Checks
 

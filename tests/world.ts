@@ -91,8 +91,8 @@ export type World = {
   isRepo?: boolean
   /** False on a machine without the macOS sandbox. */
   hasSandbox?: boolean
-  /** The session folder's physical path, for a session outside a repository. */
-  cwd?: string
+  /** The repository's top folder; absent, "/proj". */
+  top?: string
   /** Environment values that differ from the usual ones. */
   env?: Record<string, string>
   /** Folders that are symbolic links, with the physical path of each. */
@@ -198,7 +198,7 @@ export function setup(on: On, world: Partial<World> = {}) {
     if (program === 'git') {
       gits.push({ args, cwd: e.init?.cwd, env: e.init?.env })
       if (args.includes('--verify')) return { value: { ...EXITED, stdout: state.heads?.shift() ?? 'a'.repeat(40) } }
-      if (args[0] === 'rev-parse') return { value: state.isRepo === false ? { ...EXITED, exitCode: 128 } : { ...EXITED, stdout: '/proj\n' } }
+      if (args[0] === 'rev-parse') return { value: state.isRepo === false ? { ...EXITED, exitCode: 128 } : { ...EXITED, stdout: `${state.top ?? '/proj'}\n` } }
       if (args[0] === 'status') return { value: { ...EXITED, stdout: state.gitStatus?.shift() ?? '' } }
       if (args.includes('diff')) {
         const stdout = args.includes('--stat') ? ' src/a.ts | 2 +-\n' : (state.patch ?? PATCH)
@@ -209,7 +209,7 @@ export function setup(on: On, world: Partial<World> = {}) {
     }
     if (program === '/bin/pwd') {
       const asked = e.init?.cwd
-      return { value: { ...EXITED, stdout: `${asked ? (state.links?.[asked] ?? asked) : (state.cwd ?? '/work/proj')}\n` } }
+      return { value: { ...EXITED, stdout: `${asked ? (state.links?.[asked] ?? asked) : '/work/proj'}\n` } }
     }
     if (program !== SANDBOX) {
       // The decision log makes its own folder; that call is not part of a worker's run.

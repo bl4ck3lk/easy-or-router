@@ -353,9 +353,10 @@ async function runWorker($: Engine, state: State, modelId: string, brief: string
     if (!top) return { outcome: 'write mode needs a git repository with a commit in the session folder', text: '' }
     return runWriteWorker($, state, modelId, brief, home, top, key, executable)
   }
-  // A read worker may read the repository, or the session folder when there is none, and nothing else of the home folder.
-  const readable = top || (await run($, ['/bin/pwd', '-P']))?.trim()
-  if (!readable) return { outcome: 'the session folder could not be found', text: '' }
+  // A read worker may read the repository and nothing else of the home folder. A session folder outside a
+  // repository could hold unrelated projects, so read mode refuses it.
+  if (!top) return { outcome: 'read mode needs a git repository in the session folder', text: '' }
+  const readable = top
   if (exposesHome(home, readable)) {
     return { outcome: `the session folder ${readable} holds the whole home folder; start the session in a project folder`, text: '' }
   }

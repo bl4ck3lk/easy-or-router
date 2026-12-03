@@ -71,7 +71,7 @@ OpenRouter, so its request shape can change.
 | | Read (default) | Write |
 | --- | --- | --- |
 | Worker tools | `read`, `grep`, `glob` | `read`, `grep`, `glob`, `edit`, `write` |
-| Runs in | the session folder | a private export of `HEAD` |
+| Runs in | the session's git repository | a private export of `HEAD` |
 | May write | nothing in any project | the private export only (plus the run's own `omp` state folder, see below) |
 | Returns | the answer | the worker's summary, the changed files, and a patch file |
 | Time limit | 4 minutes | 9 minutes |
@@ -107,7 +107,7 @@ prompt does not set these limits; the sandbox does:
   fresh `omp` state folder made for the run, which also holds its temporary
   files, and three device files (`/dev/null`, `/dev/tty`, `/dev/dtracehelper`)
   stay writable.
-- **File contents:** the worker can read the repository or session folder in read mode and the private export in write mode. It can also read its fresh state, the resolved `omp` executable, `~/.omp/natives`, and the system libraries, shared resources, devices and network configuration listed in `hooks/route.ts`. The profile allows file metadata elsewhere. Files inside the selected project, including local secrets, are readable in read mode.
+- **File contents:** the worker can read the repository in read mode and the private export in write mode. It can also read its fresh state, the resolved `omp` executable, `~/.omp/natives`, and the system libraries, shared resources, devices and network configuration listed in `hooks/route.ts`. The profile allows file metadata elsewhere. Files inside the selected project, including local secrets, are readable in read mode.
 - **Worker state:** `PI_CODING_AGENT_DIR` points to the fresh folder. The mod removes it after the run.
 - **Network:** the worker can reach any host. The manifest lists the host used by the mod's decision and inventory APIs.
 - **Keychain:** the worker's `omp` runs with `OMP_AUTH_ENCRYPT=0`, so it does
@@ -116,8 +116,9 @@ prompt does not set these limits; the sandbox does:
 The mod resolves the home folder to its physical path before it writes the
 profile, because the sandbox compares physical paths.
 
-The mod refuses to run a worker when `sandbox-exec` is missing, and when the
-session folder is the home folder or one of its parents. It therefore works on
+The mod refuses to run a worker when `sandbox-exec` is missing, when read mode
+runs outside a git repository, and when the repository is the home folder or
+one of its parents. It therefore works on
 macOS only.
 
 ## Filters

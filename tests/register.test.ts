@@ -277,17 +277,25 @@ test('no worker runs without the sandbox', { options: OPTIONS }, async ($, on) =
   expect(world.commands).toEqual([])
 })
 
+test('read mode is refused outside a git repository', { options: OPTIONS }, async ($, on) => {
+  const world = setup(on, { store: { on: true }, isRepo: false })
+  await $.session.start(SESSION)
+
+  expect((await delegate($)).deny).toMatch(/read mode needs a git repository/)
+  expect(world.workers).toEqual([])
+})
+
 test('a read worker is refused where its folder would expose the home folder', { options: OPTIONS }, async ($, on) => {
-  const world = setup(on, { store: { on: true }, isRepo: false, cwd: '/home/u' })
+  const world = setup(on, { store: { on: true }, top: '/home/u' })
   await $.session.start(SESSION)
 
   expect((await delegate($)).deny).toMatch(/holds the whole home folder/)
-  world.state.cwd = '/home'
+  world.state.top = '/home'
   expect((await delegate($)).deny).toMatch(/holds the whole home folder/)
   expect(world.workers).toEqual([])
 
-  // A project folder outside a repository is readable by itself.
-  world.state.cwd = '/home/u/notes'
+  // A repository inside the home folder is readable by itself.
+  world.state.top = '/home/u/notes'
   expect(String((await delegate($)).result)).toMatch(/worker answer/)
   expect(world.profiles[0]).toContain('(allow file-read* (subpath "/home/u/notes") (subpath "/home/u/.claude/model-router/work/')
 })
@@ -343,16 +351,18 @@ test('a long patch is returned as its file path alone', { options: OPTIONS }, as
 
 test('the sandbox is built from the physical home folder', { options: OPTIONS }, async ($, on) => {
   // HOME is a symbolic link here. A profile written with the link's path would deny nothing.
-  const world = setup(on, { store: { on: true }, isRepo: false, cwd: '/vol/u/proj', links: { '/home/u': '/vol/u' } })
+  const world = setup(on, { store: { on: true }, top: '/vol/u/proj', links: { '/home/u': '/vol/u' } })
   await $.session.start(SESSION)
 
   expect(String((await delegate($)).result)).toMatch(/worker answer/)
   expect(world.profiles[0]).toContain('(deny file-read*)')
   expect(world.profiles[0]).not.toContain('/home/u')
+  // omp crashes at start-up without the time-zone data.
+  expect(world.profiles[0]).toContain('(subpath "/private/var/db/timezone")')
   expect(world.workerEnv[0]?.PI_CODING_AGENT_DIR).toMatch(/^\/vol\/u\/\.claude\/model-router\/work\//)
 
   // The session folder is the physical home folder: refused, though its path differs from HOME.
-  world.state.cwd = '/vol/u'
+  world.state.top = '/vol/u'
   expect((await delegate($)).deny).toMatch(/holds the whole home folder/)
   expect(world.workers.length).toBe(1)
 })

@@ -218,6 +218,9 @@ The inventory uses the existing format:
   that file.
 - `line` is the text the decision model reads for a model, already rendered.
 - `shortlists` gives, for each task type, the model IDs from best to worst.
+- A model becomes ineligible at 00:00 UTC on its `expires` date, even when the
+  cache is fresh or a failed refresh leaves stale data in use. This applies to
+  ranked picks and exact model IDs. An absent or null date sets no expiration.
 - A custom file with another `schema_version` keeps the router off. An invalid
   managed cache triggers a rebuild.
 

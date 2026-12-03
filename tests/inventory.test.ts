@@ -138,3 +138,23 @@ test('pagination uses fixed-host offsets and collects every page', async ($, on)
   expect(result.models.length).toBe(2)
   expect(world.fetched.map(call => call.url)).toEqual([`${CATALOG_URL}&offset=0`, `${CATALOG_URL}&offset=1`])
 })
+
+
+for (const stale of [false, true]) {
+  test(`expired models cannot run from a ${stale ? 'stale fallback' : 'fresh'} managed cache`, async ($, on) => {
+    const world = setup(on, { catalog: 'fail' })
+    const cache = JSON.stringify(rawData({
+      generated_at: new Date(NOW - (stale ? 48 : 1) * 3600000).toISOString(),
+      models: rawData().models.map(m => m.id === 'cheap/a' ? { ...m, expires: '2026-12-02' } : m),
+    }))
+    world.files.set(CACHE, cache)
+    await $.session.start(SESSION)
+    await router($, 'on')
+    expect((await delegate($, { model: 'cheap/a' })).deny).toContain('does not pass the filters')
+    expect(world.workers.length).toBe(0)
+    expect((await delegate($)).result).toContain('mid/b')
+    expect(world.workers.length).toBe(1)
+    expect(world.fetched.length).toBe(stale ? 1 : 0)
+    expect(world.files.get(CACHE)).toBe(cache)
+  })
+}

@@ -11,6 +11,7 @@ export type Model = {
   id: string
   author: string
   released: string
+  expires: string | null
   ctx: number
   in: readonly string[]
   price: { in: number; out: number }
@@ -54,6 +55,9 @@ function parseModel(raw: unknown): Model | string {
   const bad = (field: string) => `model ${id}: bad ${field}`
   if (typeof author !== 'string') return bad('author')
   if (typeof released !== 'string' || Number.isNaN(Date.parse(released))) return bad('released')
+  const expires = raw.expires ?? null
+  if (expires !== null && (typeof expires !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(expires)
+    || !Number.isFinite(Date.parse(expires)) || new Date(expires).toISOString().slice(0, 10) !== expires)) return bad('expires')
   if (!isCount(ctx)) return bad('ctx')
   if (!isStrings(raw.in)) return bad('in')
   // A negative price is the sentinel of a router meta-model: refuse the file.
@@ -62,7 +66,7 @@ function parseModel(raw: unknown): Model | string {
   if (!isStrings(providers)) return bad('providers')
   if (!orNull(tps, isCount)) return bad('tps')
   if (typeof line !== 'string' || line === '' || line.includes('\n')) return bad('line')
-  return { id, author, released, ctx, in: raw.in, price: { in: price.in, out: price.out }, zdr, providers, tps, line }
+  return { id, author, released, expires, ctx, in: raw.in, price: { in: price.in, out: price.out }, zdr, providers, tps, line }
 }
 
 /** Reads the model data file. Any malformed part refuses the whole file, with the reason. */
@@ -105,6 +109,7 @@ export function parseData(text: string): Parsed<ModelData> {
 
 /** A model whose field is null fails that filter: a filter never passes a model on missing data. */
 export function matches(model: Model, filters: Filters, nowMs: number): boolean {
+  if (model.expires !== null && nowMs >= Date.parse(model.expires)) return false
   const { outputPrice, inputPrice, context, ageDays, modality, authors, throughput } = filters
   if (outputPrice !== undefined && model.price.out > outputPrice) return false
   if (inputPrice !== undefined && model.price.in > inputPrice) return false

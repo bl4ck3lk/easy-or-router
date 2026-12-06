@@ -75,10 +75,21 @@ type State = {
   /** True once OpenRouter has said that the decision model is a Decisions-class model. */
   isChoiceModel: boolean
   picks: Map<string, Pick>
-  session: { delegations: number; decisionCost: number; workerCost: number; unreported: number }
+  session: { delegations: number; models: Map<string, number>; decisionCost: number; workerCost: number; unreported: number }
 }
 
 type Engine = EngineInterface
+
+function usageLines({ session, workerMaxCost }: State): string[] {
+  return [
+    `This session: ${session.delegations} routed.`,
+    ...(session.models.size === 0 ? ['Models used: none.'] : [
+      'Models used:',
+      ...Array.from(session.models, ([id, count]) => `  ${id} × ${count}`),
+    ]),
+    `Decision calls cost $${session.decisionCost.toFixed(4)}. Reported worker cost: $${session.workerCost.toFixed(4)} (${session.unreported} without a cost report). Worker limit: $${workerMaxCost} each.`,
+  ]
+}
 
 /** Concurrent delegations share the refresh and the loaded data version. */
 async function loadData($: Engine, state: State, refresh = false): Promise<Parsed<Loaded>> {
@@ -160,7 +171,7 @@ async function enable($: Engine, state: State): Promise<string | undefined> {
     },
   })
   state.registeredTypes = types
-  $.ui.status('router: on')
+  $.ui.status(`router: on · ${state.session.delegations} routed`)
   return undefined
 }
 
@@ -222,6 +233,7 @@ async function decide($: Engine, state: State, offered: readonly Model[], taskTy
 }
 
 type WorkerRun = { outcome: string; text: string; cost?: number | null }
+type WorkerPick = { model: Model; reason: string }
 type RunInit = { cwd?: string; env?: Record<string, string>; okCodes?: readonly number[] }
 
 /** Runs a host command and answers what it printed, or undefined when it failed or printed more than can be read. */
@@ -240,14 +252,24 @@ async function run($: Engine, argv: readonly string[], init: RunInit = {}): Prom
 }
 
 /** Runs the omp worker once, inside the sandbox profile. `outcome` is "ok" or the reason it failed. */
-async function runOmp($: Engine, state: State, modelId: string, brief: string, mode: Mode, profile: string, executable: string, env: Record<string, string>, cwd?: string): Promise<WorkerRun> {
+async function runOmp($: Engine, state: State, { model, reason }: WorkerPick, brief: string, mode: Mode, profile: string, executable: string, env: Record<string, string>, cwd?: string): Promise<WorkerRun> {
   try {
-    const argv = [SANDBOX_EXEC, '-p', profile, ...workerArgv(modelId, brief, state.workerMaxCost, mode, executable)]
+    const { session } = state
+    const argv = [SANDBOX_EXEC, '-p', profile, ...workerArgv(model.id, brief, state.workerMaxCost, mode, executable)]
     // omp waits for piped input while its standard input is open, so it is closed empty.
     if ((await $.store.get('on')) !== true) return { outcome: 'the router is off', text: '' }
+    session.delegations += 1
+    session.models.set(model.id, (session.models.get(model.id) ?? 0) + 1)
+    session.unreported += 1
+    $.ui.status(`router: on · ${session.delegations} routed`)
+    $.ui.toast(`router #${session.delegations}: ${model.id} ($${model.price.in}/$${model.price.out} per M) · ${reason}`)
     const ran = await $.process.run(argv, { ...(cwd ? { cwd } : {}), env, stdin: '', timeoutMs: WORKER[mode].timeoutMs })
     if (ran.isStdoutTruncated) return { outcome: 'the worker printed more than can be read', text: '' }
     const { text, cost } = parseWorkerOutput(ran.stdout)
+    if (cost !== null) {
+      session.workerCost += cost
+      session.unreported -= 1
+    }
     if (ran.exitCode === 3) return { outcome: 'worker cost limit reached', text, cost }
     if (ran.exitCode !== 0) return { outcome: `exit ${ran.exitCode}`, text: '', cost }
     if (text === '') return { outcome: 'the worker returned no text', text, cost }
@@ -262,7 +284,7 @@ async function runOmp($: Engine, state: State, modelId: string, brief: string, m
  * write nowhere else. Its edits are answered as a patch file, computed against a second export that the
  * worker could not write. The person's working tree is never written: the main agent applies the patch itself.
  */
-async function runWriteWorker($: Engine, state: State, modelId: string, brief: string, home: string, top: string, key: string, executable: string): Promise<WorkerRun> {
+async function runWriteWorker($: Engine, state: State, pick: WorkerPick, brief: string, home: string, top: string, key: string, executable: string): Promise<WorkerRun> {
   const base = `${home}/.claude/model-router`
   const id = crypto.randomUUID()
   const work = `${base}/work/${id}`
@@ -283,7 +305,7 @@ async function runWriteWorker($: Engine, state: State, modelId: string, brief: s
     (await run($, ['tar', '-xf', `${work}/head.tar`, '-C', copy])) !== undefined
   try {
     if (!made) return { outcome: 'the private copy of HEAD could not be made (write mode needs a git repository with a commit)', text: '' }
-    const worker = await runOmp($, state, modelId, brief, 'write', sandboxProfile(home, copy, ompState, copy, executable), executable, workerEnv(ompState, key), copy)
+    const worker = await runOmp($, state, pick, brief, 'write', sandboxProfile(home, copy, ompState, copy, executable), executable, workerEnv(ompState, key), copy)
     if (worker.outcome !== 'ok') return worker
     // The copy is the worker's output, so nothing in it may steer git: no configuration is read and no program is run.
     const diff = { cwd: work, okCodes: [0, 1], env: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CEILING_DIRECTORIES: `${base}/work` } }
@@ -334,7 +356,7 @@ async function physical($: Engine, folder: string): Promise<string | undefined> 
 }
 
 /** Runs the worker for one delegation, always inside the sandbox. */
-async function runWorker($: Engine, state: State, modelId: string, brief: string, mode: Mode): Promise<WorkerRun> {
+async function runWorker($: Engine, state: State, pick: WorkerPick, brief: string, mode: Mode): Promise<WorkerRun> {
   const homeVar = await $.env.get('HOME')
   if (!homeVar || !(await $.fs.exists(SANDBOX_EXEC))) {
     return { outcome: 'the worker runs only inside the macOS sandbox, which this machine does not have', text: '' }
@@ -351,7 +373,7 @@ async function runWorker($: Engine, state: State, modelId: string, brief: string
   const top = shown ? await physical($, shown) : undefined
   if (mode === 'write') {
     if (!top) return { outcome: 'write mode needs a git repository with a commit in the session folder', text: '' }
-    return runWriteWorker($, state, modelId, brief, home, top, key, executable)
+    return runWriteWorker($, state, pick, brief, home, top, key, executable)
   }
   // A read worker may read the repository and nothing else of the home folder. A session folder outside a
   // repository could hold unrelated projects, so read mode refuses it.
@@ -364,7 +386,7 @@ async function runWorker($: Engine, state: State, modelId: string, brief: string
   const ompState = `${work}/state`
   try {
     if ((await run($, ['mkdir', '-p', `${ompState}/tmp`])) === undefined) return { outcome: 'the worker state folder could not be made', text: '' }
-    return await runOmp($, state, modelId, brief, 'read', sandboxProfile(home, readable, ompState, undefined, executable), executable, workerEnv(ompState, key))
+    return await runOmp($, state, pick, brief, 'read', sandboxProfile(home, readable, ompState, undefined, executable), executable, workerEnv(ompState, key))
   } finally {
     // The folder name was made above from the home folder and a fresh UUID.
     if (await run($, ['rm', '-rf', work]) === undefined) $.ui.toast(`router: could not remove private worker folder ${work}`)
@@ -408,9 +430,9 @@ export const register: Register = (on, options) => {
     logQueue: Promise.resolve(),
     isChoiceModel: false,
     picks: new Map(),
-    session: { delegations: 0, decisionCost: 0, workerCost: 0, unreported: 0 },
+    session: { delegations: 0, models: new Map(), decisionCost: 0, workerCost: 0, unreported: 0 },
   }
-  const { dataPathOption, decisionModel, defaultOutputPrice, workerMaxCost, picks, session } = state
+  const { dataPathOption, decisionModel, defaultOutputPrice, picks, session } = state
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -451,7 +473,12 @@ export const register: Register = (on, options) => {
 
     const isOn = (await $.store.get('on')) === true
     const got = await loadData($, state, isOn)
-    if (!got.ok) return { text: `Router ${isOn ? 'on' : 'off'}. Model data: ${got.error}.` }
+    if (!got.ok) return {
+      text: [
+        `Router ${isOn ? 'on' : 'off'}. Model data: ${got.error}.`,
+        ...(verb === 'status' ? usageLines(state) : []),
+      ].join('\n'),
+    }
     const { data, path } = got.value
     const now = await $.clock.now()
     const matching = allMatches(data, filters, now)
@@ -473,7 +500,7 @@ export const register: Register = (on, options) => {
         ...(!dataPathOption ? [`Inventory refresh: after ${state.maxAgeHours} hours on next use.${state.refreshError ? ` ${state.refreshError}.` : ''}`] : []),
         `Decision model: ${decisionModel || 'none (first of the shortlist is used)'}.`,
         `Filters: ${describeFilters(filters)}. ${matching.length} models match.`,
-        `This session: ${session.delegations} delegations, decision calls cost $${session.decisionCost.toFixed(4)}. Reported worker cost: $${session.workerCost.toFixed(4)} (${session.unreported} without a cost report). Worker limit: $${workerMaxCost} each.`,
+        ...usageLines(state),
       ].join('\n'),
     }
   })
@@ -536,15 +563,10 @@ export const register: Register = (on, options) => {
       // The ID reaches the command line only after it was found in the data file.
       const model = data.byId.get(pick.model)
       if (!model) return { deny: `model-router: ${pick.model} is not in the model data. ${SELF}` }
-      $.ui.toast(`router: ${model.id} ($${model.price.in}/$${model.price.out} per M) · ${pick.reason}`)
-
       stage = 'running the worker'
       const workerStartedAt = await $.clock.now()
-      const { outcome, text, cost } = await runWorker($, state, model.id, brief, mode)
+      const { outcome, text, cost } = await runWorker($, state, { model, reason: pick.reason }, brief, mode)
       const workerMs = (await $.clock.now()) - workerStartedAt
-      session.delegations += 1
-      session.workerCost += cost ?? 0
-      if (cost == null) session.unreported += 1
       void log($, state, {
         time: new Date(startedAt).toISOString(),
         taskType,

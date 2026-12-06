@@ -22,7 +22,7 @@ test('/router on registers the tool; /router off removes the status', { options:
 
   expect((await router($, 'on')).text).toMatch(/^Router on/)
   expect(world.registered).toEqual(['delegate'])
-  expect(world.statuses.at(-1)).toBe('router: on')
+  expect(world.statuses.at(-1)).toBe('router: on · 0 routed')
   expect(world.store.get('on')).toBe(true)
 
   expect((await router($, 'off')).text).toMatch(/^Router off/)
@@ -70,7 +70,7 @@ test('with no decision model the first match of the shortlist runs the task', { 
   expect(world.profiles[0]).not.toMatch(/\.omp"|\.omp\/agent/)
   expect(world.gits.map(call => call.args[0])).toEqual(['rev-parse'])
   expect(world.commands.at(-1)).toEqual(['rm', '-rf', ompState.replace('/state', '')])
-  expect(world.toasts.at(-1)).toMatch(/^router: cheap\/a \(\$0\.1\/\$0\.4 per M\)/)
+  expect(world.toasts.at(-1)).toMatch(/^router #1: cheap\/a \(\$0\.1\/\$0\.4 per M\)/)
   await world.clock.settle()
   expect(world.logLines()[0]).toMatchObject({ workerCost: 0.0123 })
 })
@@ -185,6 +185,28 @@ test('a worker that fails is reported as a failure', { options: OPTIONS }, async
   expect((await delegate($)).deny).toMatch(/did not start or ran past its time limit/)
   await world.clock.settle()
   expect(world.logLines().map(line => line.isOk)).toEqual([false, false, false])
+  expect(world.statuses.at(-1)).toBe('router: on · 3 routed')
+  expect((await router($, 'status')).text).toContain('Models used:\n  cheap/a × 3')
+})
+
+test('routing numbers and per-model counts stay available after turning the router off', { options: OPTIONS }, async ($, on) => {
+  const world = setup(on, { store: ON })
+  await $.session.start(SESSION)
+  expect((await router($, 'status')).text).toContain('This session: 0 routed.\nModels used: none.')
+
+  await delegate($)
+  await Promise.all([delegate($), delegate($, { model: 'fast/c' })])
+  expect(world.toasts.map(text => text.split(': ')[0])).toEqual(['router #1', 'router #2', 'router #3'])
+  expect(world.statuses).toEqual(['router: on · 0 routed', 'router: on · 1 routed', 'router: on · 2 routed', 'router: on · 3 routed'])
+
+  await router($, 'off')
+  expect(world.statuses.at(-1)).toBeUndefined()
+  world.state.dataText = ''
+  expect((await router($, 'status')).text).toContain('This session: 3 routed.\nModels used:\n  cheap/a × 2\n  fast/c × 1')
+
+  world.state.dataText = JSON.stringify(rawData())
+  await router($, 'on')
+  expect(world.statuses.at(-1)).toBe('router: on · 3 routed')
 })
 
 test('/router filters and /router status report the matches', { options: WITH_DECIDER }, async ($, on) => {
@@ -464,6 +486,8 @@ test('turning off during a decision blocks the worker and any fallback request',
   expect((await delegate($, { brief: 'new decision' })).deny).toContain('router is off')
   expect(world.fetched.length).toBe(2)
   expect(world.workers).toEqual([])
+  expect(world.toasts).toEqual([])
+  expect((await router($, 'status')).text).toContain('This session: 0 routed.\nModels used: none.')
 })
 
 test('concurrent on commands register a single delegate', { options: OPTIONS }, async ($, on) => {

@@ -187,6 +187,7 @@ test('a worker that fails is reported as a failure', { options: OPTIONS }, async
   expect(world.logLines().map(line => line.isOk)).toEqual([false, false, false])
   expect(world.statuses.at(-1)).toBe('router: on · 3 routed')
   expect((await router($, 'status')).text).toContain('Models used:\n  cheap/a × 3')
+  expect((await router($, 'status')).text).toContain('Reported worker cost: $0.0246 (1 without a cost report)')
 })
 
 test('routing numbers and per-model counts stay available after turning the router off', { options: OPTIONS }, async ($, on) => {
@@ -451,7 +452,7 @@ test('a clean tree on a different commit withholds the patch and records worker 
   await $.session.start(SESSION)
   expect((await delegate($, WRITE)).deny).toContain('HEAD changed')
   expect(patchFiles(world)).toEqual([])
-  expect((await router($, 'status')).text).toContain('Reported worker cost: $0.0123')
+  expect((await router($, 'status')).text).toContain('Reported worker cost: $0.0123 (0 without a cost report)')
 })
 
 test('a different brief of the same length gets its own decision', { options: WITH_DECIDER }, async ($, on) => {

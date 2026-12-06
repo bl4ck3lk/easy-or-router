@@ -34,15 +34,18 @@ marketplace with `bl4ck3lk/easy-or-router`, then Add plugin.
 | --- | --- |
 | `/router on` | Adds the `delegate` tool. Holds across sessions. |
 | `/router off` | Removes the tool and blocks new decision calls and worker launches. A running request or worker can finish and incur cost. |
-| `/router` or `/router status` | State, data file age, filters, session totals. |
+| `/router` or `/router status` | State, data file age, filters, routed count, uses per worker model, and costs for this session. |
 | `/router filters` | Active filters, match count, first matches. |
 | `/router filter <name> <value>` | Sets one filter. |
 | `/router filter clear [name]` | Clears one filter, or all. |
 
 While the router is on, the main agent decides when to delegate. It calls
 `delegate` with a `brief`, a `taskType`, a `mode` (`read` or `write`), and
-optionally an exact `model`. A toast
-shows the picked model, its prices and the reason.
+optionally an exact `model`. When a worker launches, a toast shows the routing
+number, model, prices, and selection reason. The status line shows the running
+count while the router is on. The count includes launches that fail and
+excludes requests refused before the worker launch. Use `/router status` to
+see model counts for the current session, including while the router is off.
 
 ## What one delegation does
 

@@ -25,7 +25,10 @@ jobs:
           node-version: '24'
       # The tests use mocks: they need no API key and no login.
       - name: Install Claude Code
-        run: npm install --global --ignore-scripts @anthropic-ai/claude-code@2.1.346
+        run: |
+          npm install --global --ignore-scripts @anthropic-ai/claude-code@2.1.346
+          # Run only this package's install script: it downloads the native binary.
+          node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs"
       - name: Validate the plugin
         run: claude plugin validate .
       - name: Run the plugin tests

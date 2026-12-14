@@ -247,3 +247,5 @@ matches no managed-inventory models.
 claude plugin validate .
 claude plugin test .
 ```
+
+The `tests` workflow runs both commands on each pull request.

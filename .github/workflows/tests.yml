@@ -1,0 +1,35 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      # The tests use mocks: they need no API key and no login.
+      - name: Install Claude Code
+        run: |
+          npm install --global --ignore-scripts @anthropic-ai/claude-code@2.1.346
+          # Run only this package's install script: it downloads the native binary.
+          node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs"
+      - name: Validate the plugin
+        run: claude plugin validate .
+      - name: Run the plugin tests
+        run: claude plugin test .
